@@ -253,6 +253,25 @@ tbody tr:hover .ra{opacity:1}
 .dash-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd);cursor:pointer}
 .dash-row:last-child{border-bottom:none}
 .dash-row:hover{color:var(--a2)}
+.route-toggle{display:flex;gap:8px;margin-bottom:12px}
+.route-toggle .btn{flex:1;justify-content:center;padding:11px 10px;font-size:13.5px}
+.route-toggle .btn.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.route-group{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+.route-group-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.route-group-name{font-weight:700;font-size:16px;color:var(--tx)}
+.route-group-sub{font-size:12px;color:var(--t3);margin-top:2px}
+.route-batches{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+.route-batches .btn{flex:1;min-width:140px;justify-content:center;padding:12px 10px;font-size:13.5px}
+.route-stop{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd);align-items:flex-start}
+.route-stop:last-child{border-bottom:none}
+.route-num{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
+.route-stop-main{flex:1;min-width:0;cursor:pointer;padding:2px 0}
+.route-stop-name{font-weight:600;font-size:14.5px;color:var(--tx)}
+.route-meta{font-size:12px;color:var(--t3);margin-top:3px;line-height:1.5}
+.route-dist{font-size:11.5px;color:var(--a2);margin-top:3px}
+.route-done{flex-shrink:0;min-height:44px;padding:10px 12px}
+.dash-lineman-head{font-weight:700;font-size:13px;color:var(--a2);padding:12px 0 2px}
+@media(max-width:560px){.route-stop{flex-wrap:wrap}.route-done{width:100%;justify-content:center;margin-left:40px}}
 .pastebox{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-top:8px}
 .pastebox textarea{width:100%;background:var(--s);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font-size:13.5px;padding:9px 12px;outline:none;font-family:'DM Sans',sans-serif;resize:vertical;min-height:54px}
 .pastebox textarea:focus{border-color:var(--ac)}
@@ -969,49 +988,193 @@ function exportCSV(type) {
   toast('CSV Export Downloaded!');
 }
 
-// ═══ PENDING ROUTES ═══
-function openRoutes() {
-  const pending = works.filter(w => w.status === 'Geotag Pending');
-  const byArea = {};
-  pending.forEach(w => {
-    const a = w.area || 'Unknown Area';
-    if(!byArea[a]) byArea[a] = [];
-    byArea[a].push(w);
-  });
-  
-  let h = '<div style="margin-bottom:16px;color:var(--t3);font-size:13px">Grouped by area. Google Maps supports up to 9 stops per route.</div>';
-  if(pending.length === 0) h = '<div class="emp"><div class="ei">🗺️</div><div class="et">No pending routes</div></div>';
-  else {
-    Object.keys(byArea).sort().forEach(a => {
-      const list = byArea[a].slice(0, 10);
-      h += `<div style="background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
-        <div><div style="font-weight:700;font-size:15px;color:var(--tx)">${a}</div><div style="font-size:12px;color:var(--t3)">${list.length} locations to visit</div></div>
-        <button class="btn bp" onclick="navArea('${a}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg> Start Route</button>
-      </div>`;
-    });
+// ═══ PENDING GEOTAG ROUTES (by lineman, area toggle) ═══
+// ROUTE-HELPERS-START
+const ROUTE_BATCH_SIZE=9; // Google Maps directions: destination + up to 8 waypoints per route
+function parseWorkCoords(w){
+  if(!w||typeof w.geo!=='string') return null;
+  const m=w.geo.trim().match(/^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if(!m) return null;
+  const lat=parseFloat(m[1]), lng=parseFloat(m[2]);
+  if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||(lat===0&&lng===0)) return null;
+  return {lat:lat,lng:lng};
+}
+function routeDistMeters(a,b){
+  const R=6371000, rad=d=>d*Math.PI/180;
+  const dLat=rad(b.lat-a.lat), dLng=rad(b.lng-a.lng);
+  const h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function routeGroupLabel(w,mode){
+  if(mode==='area'){ const a=String((w&&w.area)||'').trim(); return a||'Unknown Area'; }
+  const l=String((w&&w.lineman)||'').trim(); return l||'No lineman assigned';
+}
+function cmpRouteWork(a,b){
+  const da=String(a.date||'9999-12-31'), db=String(b.date||'9999-12-31');
+  if(da!==db) return da<db?-1:1;
+  const ia=String(a.id==null?'':a.id), ib=String(b.id==null?'':b.id);
+  const na=Number(ia), nb=Number(ib);
+  if(ia!==''&&ib!==''&&isFinite(na)&&isFinite(nb)&&na!==nb) return na-nb;
+  if(ia!==ib) return ia<ib?-1:1;
+  return String(a.name||'').localeCompare(String(b.name||''));
+}
+// Visit order: nearest-neighbour chain over works WITH coordinates, starting
+// from the oldest pending work; works without coordinates go last, by date.
+function orderRouteStops(list){
+  const withCoords=[], withoutCoords=[];
+  (list||[]).forEach(w=>{ const c=parseWorkCoords(w); if(c) withCoords.push({work:w,coords:c}); else withoutCoords.push({work:w,coords:null}); });
+  withCoords.sort((x,y)=>cmpRouteWork(x.work,y.work));
+  const ordered=[];
+  let remaining=withCoords.slice(), current=null;
+  while(remaining.length){
+    let pickIdx=0;
+    if(current){
+      let best=null;
+      remaining.forEach((cand,i)=>{
+        const d=routeDistMeters(current.coords,cand.coords);
+        if(best===null||d<best.d-0.5||(Math.abs(d-best.d)<=0.5&&cmpRouteWork(cand.work,remaining[pickIdx].work)<0)){ best={d:d}; pickIdx=i; }
+      });
+    }
+    const pick=remaining.splice(pickIdx,1)[0];
+    pick.distFromPrevMeters=current?Math.round(routeDistMeters(current.coords,pick.coords)):null;
+    ordered.push(pick); current=pick;
   }
-  document.getElementById('routes-b').innerHTML = h;
+  withoutCoords.sort((x,y)=>cmpRouteWork(x.work,y.work));
+  withoutCoords.forEach(st=>{ st.distFromPrevMeters=null; ordered.push(st); });
+  return ordered;
+}
+function groupPendingRoutes(pending,mode){
+  const map=new Map();
+  (pending||[]).forEach(w=>{
+    const label=routeGroupLabel(w,mode);
+    if(!map.has(label)) map.set(label,[]);
+    map.get(label).push(w);
+  });
+  const missingLabel=mode==='area'?'Unknown Area':'No lineman assigned';
+  const labels=[...map.keys()].sort((a,b)=>{
+    if(a===missingLabel) return 1;
+    if(b===missingLabel) return -1;
+    return a.localeCompare(b);
+  });
+  return labels.map(label=>{
+    const worksInGroup=map.get(label);
+    const areas=[...new Set(worksInGroup.map(w=>String(w.area||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    const linemen=[...new Set(worksInGroup.map(w=>String(w.lineman||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    return {label:label,stops:orderRouteStops(worksInGroup),count:worksInGroup.length,areas:areas,linemen:linemen};
+  });
+}
+function routeStopLocationText(stop){
+  const w=(stop&&stop.work)?stop.work:stop;
+  const c=(stop&&stop.coords)?stop.coords:parseWorkCoords(w);
+  if(c) return c.lat.toFixed(6)+', '+c.lng.toFixed(6);
+  const addr=[w.house?'#'+w.house:'',w.colony||'',w.area||''].filter(Boolean).join(' ').trim();
+  return (addr?addr+' ':'')+'Hyderabad';
+}
+function buildRouteMapsUrl(stops){
+  const locs=(stops||[]).map(routeStopLocationText).filter(Boolean);
+  if(!locs.length) return '';
+  let url='https://www.google.com/maps/dir/?api=1&travelmode=driving';
+  if(locs.length===1) return url+'&destination='+encodeURIComponent(locs[0]);
+  const dest=locs[locs.length-1], waypoints=locs.slice(0,-1);
+  return url+'&destination='+encodeURIComponent(dest)+'&waypoints='+encodeURIComponent(waypoints.join('|'));
+}
+function splitRouteBatches(stops,size){
+  const n=size||ROUTE_BATCH_SIZE, out=[];
+  const list=stops||[];
+  for(let i=0;i<list.length;i+=n) out.push({start:i+1,end:Math.min(i+n,list.length),stops:list.slice(i,i+n)});
+  return out;
+}
+function fmtRouteDist(meters){
+  if(meters==null||!isFinite(meters)) return '';
+  if(meters<1000) return Math.round(meters)+' m';
+  return (meters/1000).toFixed(meters<10000?1:0)+' km';
+}
+// ROUTE-HELPERS-END
+
+let routeGroupMode='lineman';
+let routeGroupsCache=[];
+function openRoutes(mode){
+  if(mode==='lineman'||mode==='area') routeGroupMode=mode;
+  renderRoutes();
   document.getElementById('routes-ov').classList.add('on');
 }
-function closeRoutesOv(e) { if(e && e.target !== document.getElementById('routes-ov')) return; document.getElementById('routes-ov').classList.remove('on'); }
-
-function navArea(area) {
-  const list = works.filter(w => w.status === 'Geotag Pending' && (w.area||'Unknown Area') === area).slice(0, 10);
-  if(!list.length) return;
-  const locs = list.map(w => {
-    if(w.geo && w.geo.includes(',')) return w.geo;
-    return `${w.house?w.house+' ':''}${w.colony||''} ${w.area||''} Hyderabad`.trim();
-  });
-  
-  let url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving';
-  if(locs.length === 1) {
-    url += `&destination=${encodeURIComponent(locs[0])}`;
+function renderRoutes(){
+  const pending=works.filter(w=>w.status==='Geotag Pending');
+  const groups=groupPendingRoutes(pending,routeGroupMode);
+  routeGroupsCache=groups;
+  let h='<div class="route-toggle">'
+    +'<button class="btn bg'+(routeGroupMode==='lineman'?' on':'')+'" onclick="openRoutes(\'lineman\')">👷 By Lineman</button>'
+    +'<button class="btn bg'+(routeGroupMode==='area'?' on':'')+'" onclick="openRoutes(\'area\')">📍 By Area</button>'
+    +'</div>'
+    +'<div style="margin-bottom:14px;color:var(--t3);font-size:13px">'
+    +(routeGroupMode==='lineman'
+      ? 'Grouped by lineman — finish one lineman\'s stops in the numbered order, then move to the next. '
+      : 'Grouped by area, stops in the numbered order. ')
+    +'Order starts from the oldest pending work and then goes to the nearest next stop. Google Maps takes up to '+ROUTE_BATCH_SIZE+' stops per route, so longer lists are split into Route 1, Route 2…</div>';
+  if(!pending.length){
+    h+='<div class="emp"><div class="ei">🗺️</div><div class="et">No pending routes</div><div>Nothing is waiting for geotag. 🎉</div></div>';
   } else {
-    const dest = locs.pop();
-    url += `&destination=${encodeURIComponent(dest)}&waypoints=${encodeURIComponent(locs.join('|'))}`;
+    groups.forEach((g,gi)=>{
+      const batches=splitRouteBatches(g.stops);
+      const sub=routeGroupMode==='lineman'
+        ? g.count+' stop'+(g.count===1?'':'s')+' to visit'+(g.areas.length?' · Areas: '+g.areas.map(escH).join(', '):'')
+        : g.count+' stop'+(g.count===1?'':'s')+' to visit'+(g.linemen.length?' · Linemen: '+g.linemen.map(escH).join(', '):' · No lineman assigned');
+      h+='<div class="route-group"><div class="route-group-head"><div>'
+        +'<div class="route-group-name">'+(routeGroupMode==='lineman'?'👷 ':'📍 ')+escH(g.label)+'</div>'
+        +'<div class="route-group-sub">'+sub+'</div></div></div>'
+        +'<div class="route-batches">'
+        +batches.map((b,bi)=>'<button class="btn bp" onclick="startRouteBatch('+gi+','+bi+')">🧭 '+(batches.length>1?'Route '+(bi+1)+' · Stops '+b.start+'–'+b.end:'Start Route')+'</button>').join('')
+        +'</div>'
+        +g.stops.map((st,si)=>{
+          const w=st.work;
+          const addr=[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ');
+          const dateTxt=w.date?new Date(w.date+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'No date';
+          const typeTxt=w.type==='Sewerage'?'🔩 Sewerage':'💧 Freshwater';
+          return '<div class="route-stop"><div class="route-num">'+(si+1)+'</div>'
+            +'<div class="route-stop-main" onclick="openRouteStop('+gi+','+si+')" title="Tap to open work details">'
+            +'<div class="route-stop-name">'+escH(w.name||'Untitled work')+'</div>'
+            +'<div class="route-meta">'+typeTxt+' · '+escH(w.area||'—')+(addr?' · '+escH(addr):'')+'<br>'
+            +'📅 '+escH(dateTxt)+(w.govtag?' · <span class="gt">'+escH(w.govtag)+'</span>':'')
+            +(routeGroupMode==='area'?' · 👷 '+escH(String(w.lineman||'').trim()||'No lineman assigned'):'')
+            +'<br>'+(st.coords?'📍 Coordinates set':'⚠️ No coordinates — will search by address')
+            +'</div>'
+            +(st.distFromPrevMeters!=null?'<div class="route-dist">↓ approx '+fmtRouteDist(st.distFromPrevMeters)+' from previous stop (straight line)</div>':'')
+            +'</div>'
+            +'<button class="btn bGr route-done" onclick="markGeotagDone('+gi+','+si+',event)">✓ Geotag Done</button>'
+            +'</div>';
+        }).join('')
+        +'</div>';
+    });
   }
-  window.open(url, '_blank');
-  toast('Opening Google Maps...');
+  document.getElementById('routes-b').innerHTML=h;
+}
+function closeRoutesOv(e) { if(e && e.target !== document.getElementById('routes-ov')) return; document.getElementById('routes-ov').classList.remove('on'); }
+function startRouteBatch(gi,bi){
+  const g=routeGroupsCache[gi]; if(!g) return;
+  const batch=splitRouteBatches(g.stops)[bi]; if(!batch||!batch.stops.length) return;
+  const url=buildRouteMapsUrl(batch.stops);
+  if(!url) return;
+  window.open(url,'_blank');
+  toast('Opening Google Maps — stops '+batch.start+'–'+batch.end+'…');
+}
+function openRouteStop(gi,si){
+  const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
+  closeRoutesOv();
+  openDP(g.stops[si].work.id);
+}
+function markGeotagDone(gi,si,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
+  const w=g.stops[si].work;
+  if(!confirm('Mark "'+(w.name||'this work')+'" as Geotag Done?')) return;
+  w.status='Geotag Done';
+  if(window.saveLocalSafe) window.saveLocalSafe('h_w',works);
+  if(window.fbSet) fbSet('works',w.id,w);
+  nc();
+  if(cp==='home') rHome();
+  if(cp==='fw'||cp==='sw') rW(cp);
+  renderRoutes();
+  toast('✅ Geotag Done: '+(w.name||'work'));
 }
 
 // ═══ IMAGE VIEWER ═══
@@ -1638,12 +1801,13 @@ function rHome(){
   const prevDate=(document.getElementById('report-date')||{}).value||today;
   const cnt=st=>works.filter(w=>w.status===st).length;
   const todays=works.filter(w=>w.date===today);
-  const pending=works.filter(w=>w.status==='Geotag Pending').slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const pending=works.filter(w=>w.status==='Geotag Pending').slice().sort((a,b)=>{const la=String(a.lineman||'').trim(),lb=String(b.lineman||'').trim();if(!la&&lb)return 1;if(la&&!lb)return -1;const c=la.localeCompare(lb);if(c)return c;return String(a.date||'9999-12-31').localeCompare(String(b.date||'9999-12-31'));});
   const low=wh.filter(m=>m.stock<=m.min);
   const monthRev=works.filter(w=>(w.date||'').startsWith(month)).reduce((sum,w)=>sum+(Number(w.revenue)||0),0);
   const rowHtml=(w,action)=>'<div class="dash-row" onclick="'+action+'('+w.id+')"><div><div style="font-weight:600;font-size:14px">'+escH(w.name||'Untitled work')+'</div>'
     +'<div style="font-size:12px;color:var(--t3)">'+escH(w.type||'')+' · '+escH(w.area||'—')+(w.lineman?' · 👷 '+escH(w.lineman):'')+' · 📷 '+photoCount(w)+'</div></div>'
     +'<div style="flex-shrink:0">'+sp(w.status)+'</div></div>';
+  const pendingHtml=pending.length?(()=>{let out='',lastLm=null;pending.slice(0,25).forEach(w=>{const lm=String(w.lineman||'').trim()||'No lineman assigned';if(lm!==lastLm){out+='<div class="dash-lineman-head">👷 '+escH(lm)+' ('+pending.filter(x=>(String(x.lineman||'').trim()||'No lineman assigned')===lm).length+' pending)</div>';lastLm=lm;}out+=rowHtml(w,'editW');});return out;})():'<div style="color:var(--t3);font-size:13px">Nothing pending. 🎉</div>';
   el.innerHTML=
     '<div class="dash-actions">'
     +'<button class="btn bp" onclick="openWM(\'Freshwater\')">💧 Add Freshwater Work</button>'
@@ -1664,8 +1828,9 @@ function rHome(){
     +'<button class="btn bg" onclick="exportBackup()">💾 Export Backup</button>'
     +'<button class="btn bg" onclick="triggerImport()">📥 Import Backup</button>'
     +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse and stock log as one JSON file — keep it safe.</div></div>'
-    +'<div class="dash-card"><h3>🔴 Pending Geotag ('+pending.length+') — tap to open & fix</h3>'
-    +(pending.length?pending.slice(0,25).map(w=>rowHtml(w,'editW')).join(''):'<div style="color:var(--t3);font-size:13px">Nothing pending. 🎉</div>')
+    +'<div class="dash-card"><h3>🔴 Pending Geotag ('+pending.length+') — by lineman</h3>'
+    +'<button class="btn bp" style="margin-bottom:8px" onclick="openRoutes()">🧭 Open Pending Routes by Lineman</button>'
+    +pendingHtml
     +(pending.length>25?'<div style="font-size:12px;color:var(--t3);margin-top:8px">Showing first 25 — use Pending Routes / filters for the rest.</div>':'')
     +'</div>'
     +'<div class="dash-card"><h3>📋 Today\'s Works ('+todays.length+')</h3>'
