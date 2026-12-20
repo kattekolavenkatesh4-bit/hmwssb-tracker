@@ -258,9 +258,15 @@ tbody tr:hover .ra{opacity:1}
 .pastebox textarea:focus{border-color:var(--ac)}
 .ph-controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;grid-column:span 2;background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px}
 .ph-controls label{font-size:13px;color:var(--t2);display:flex;align-items:center;gap:7px;cursor:pointer}
-.ph-wrap{position:relative;width:76px;text-align:center}
-.ph-wrap .pt{width:76px;height:64px}
+.ph-wrap{position:relative;width:104px;text-align:center}
+.ph-wrap .pt{width:104px;height:78px}
 .ph-lab{font-size:10.5px;color:var(--t2);margin-top:3px;font-weight:600}
+.ph-meta{font-size:10px;color:var(--t3);margin-top:2px;line-height:1.4;word-break:break-word}
+.ph-meta a{color:var(--fw);text-decoration:none}
+.ph-wrap.wide{width:132px}
+.ph-wrap.wide .pt{width:132px;height:96px}
+#phmsg{grid-column:1/-1;align-items:flex-start;flex-direction:column;gap:8px}
+#phmsg .phmsg-btns{display:flex;gap:8px;flex-wrap:wrap}
 .ph-del{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--re);color:#fff;border:2px solid var(--s);cursor:pointer;font-size:12px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;z-index:2}
 .report-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .report-bar input[type=date]{background:var(--s2);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font-size:13.5px;padding:9px 12px;outline:none;font-family:'DM Sans',sans-serif}
@@ -579,10 +585,11 @@ tbody tr:hover .ra{opacity:1}
 <label>Photo type
 <select class="fs2" id="phlabel" style="width:auto;padding:7px 28px 7px 10px"><option>Before</option><option>During</option><option>After</option></select></label>
 <label><input type="checkbox" id="phstamp" style="width:17px;height:17px"> Stamp date + coordinates on photo</label>
-<span style="font-size:11.5px;color:var(--t3)">Set the location above before uploading stamped photos. Clearer photos use more storage — keep to the needed shots.</span>
+<span style="font-size:11.5px;color:var(--t3)">Original JPG photos with GPS auto-fill the location above (and the stamp uses it). WhatsApp photos usually lose GPS — then use Paste location / Auto GPS / map pin. Clearer photos use more storage — keep to the needed shots.</span>
 </div>
-<div class="pd" onclick="document.getElementById('phi').click()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:13px;color:var(--t3);margin-top:6px">Click to upload photos · PNG, JPG (clearer quality)</div><input type="file" id="phi" multiple accept="image/*" style="display:none" onchange="hPh(event)"></div>
+<div class="pd" onclick="document.getElementById('phi').click()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:13px;color:var(--t3);margin-top:6px">Click to upload photos · JPG with GPS auto-fills location</div><input type="file" id="phi" multiple accept="image/*" style="display:none" onchange="hPh(event)"></div>
 <div class="pp" id="ppp"></div>
+<div id="phmsg" style="display:none" class="gsb"></div>
 </div></div>
 <div class="mf"><button class="btn bg" onclick="closeWM()">Cancel</button><button class="btn bp" onclick="saveW()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Save Work</button></div>
 </div></div>
@@ -677,8 +684,16 @@ function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 // Old photos are plain base64 strings; new photos are {src,label,addedAt}. Normalize both.
 function normPhoto(p){
   if(!p) return null;
-  if(typeof p==='string') return {src:p,label:'',addedAt:null};
-  if(typeof p==='object' && p.src) return {src:p.src,label:p.label||'',addedAt:p.addedAt||null};
+  if(typeof p==='string') return {src:p,label:'',addedAt:null,gps:null,takenAt:null};
+  if(typeof p==='object' && p.src){
+    let gps=null;
+    if(typeof p.gps==='string'){
+      const m=p.gps.match(/^(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
+      if(m && Math.abs(parseFloat(m[1]))<=90 && Math.abs(parseFloat(m[2]))<=180) gps=parseFloat(m[1]).toFixed(6)+', '+parseFloat(m[2]).toFixed(6);
+    }
+    const takenAt=(typeof p.takenAt==='string' && /^\d{4}-\d{2}-\d{2}/.test(p.takenAt))?p.takenAt:null;
+    return {src:p.src,label:p.label||'',addedAt:p.addedAt||null,gps:gps,takenAt:takenAt};
+  }
   return null;
 }
 function normPhotos(w){return ((w&&w.photos)||[]).map(normPhoto).filter(Boolean);}
@@ -729,6 +744,148 @@ function validateBackup(data){
     counts:{works:data.works.length,warehouse:warehouse.length,stocklog:stocklog.length}
   };
 }
+
+// PHOTOGPS-HELPERS-START
+// Compact self-contained JPEG EXIF reader (no external dependency).
+// Reads GPS + DateTimeOriginal from the ORIGINAL file bytes; compression strips EXIF.
+// Never throws: corrupt/truncated/non-JPEG input returns nulls.
+function parseExif(input){
+  const out={gps:null,takenAt:null,takenDate:null,hasExif:false,format:'other'};
+  try{
+    const b=(input instanceof Uint8Array)?input:new Uint8Array(input);
+    if(b.length<4||b[0]!==0xFF||b[1]!==0xD8) return out;
+    out.format='jpeg';
+    let off=2, tiff=-1;
+    while(off+4<=b.length){
+      if(b[off]!==0xFF) break;
+      const marker=b[off+1];
+      if(marker===0xDA||marker===0xD9) break; // start of scan / end
+      const len=(b[off+2]<<8)|b[off+3];
+      if(len<2||off+2+len>b.length+2) break;
+      if(marker===0xE1 && off+10<=b.length &&
+         b[off+4]===0x45&&b[off+5]===0x78&&b[off+6]===0x69&&b[off+7]===0x66&&b[off+8]===0&&b[off+9]===0){
+        tiff=off+10; break;
+      }
+      off+=2+len;
+    }
+    if(tiff<0||tiff+8>b.length) return out;
+    let le;
+    if(b[tiff]===0x49&&b[tiff+1]===0x49) le=true;
+    else if(b[tiff]===0x4D&&b[tiff+1]===0x4D) le=false;
+    else return out;
+    const u16=o=>{ if(o<0||o+2>b.length) throw 0; return le?(b[o]|(b[o+1]<<8)):((b[o]<<8)|b[o+1]); };
+    const u32=o=>{ if(o<0||o+4>b.length) throw 0; return (le?(b[o]|(b[o+1]<<8)|(b[o+2]<<16)|(b[o+3]<<24)):((b[o]<<24)|(b[o+1]<<16)|(b[o+2]<<8)|b[o+3]))>>>0; };
+    if(u16(tiff+2)!==42) return out;
+    out.hasExif=true;
+    const typeSize={1:1,2:1,3:2,4:4,5:8,7:1,9:4,10:8};
+    function readIFD(relOff){
+      const entries={};
+      if(!relOff) return entries;
+      const base=tiff+relOff;
+      const count=u16(base);
+      if(count>512) return entries;
+      for(let i=0;i<count;i++){
+        const e=base+2+i*12;
+        if(e+12>b.length) break;
+        entries[u16(e)]={type:u16(e+2),count:u32(e+4),entryPos:e};
+      }
+      return entries;
+    }
+    function valPos(en){
+      const size=(typeSize[en.type]||1)*en.count;
+      return size<=4?en.entryPos+8:tiff+u32(en.entryPos+8);
+    }
+    function ascii(en){
+      if(!en) return null;
+      const pos=valPos(en); let str='';
+      for(let i=0;i<en.count&&pos+i<b.length;i++){ const c=b[pos+i]; if(c===0) break; str+=String.fromCharCode(c); }
+      return str.trim()||null;
+    }
+    function longVal(en){ return en?u32(valPos(en)):0; }
+    function rationals(en){
+      if(!en) return null;
+      const pos=valPos(en), vals=[];
+      for(let i=0;i<en.count;i++){
+        const num=u32(pos+i*8), den=u32(pos+i*8+4);
+        vals.push(den===0?0:num/den);
+      }
+      return vals;
+    }
+    const ifd0=readIFD(u32(tiff+4));
+    let dt=ascii(ifd0[0x0132]); // DateTime fallback
+    const exifIFD=readIFD(longVal(ifd0[0x8769]));
+    dt=ascii(exifIFD[0x9003])||ascii(exifIFD[0x9004])||dt; // DateTimeOriginal, CreateDate
+    if(dt){
+      const m=dt.match(/^(\d{4}):(\d{2}):(\d{2})[ ](\d{2}):(\d{2}):(\d{2})/);
+      if(m && +m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31){
+        out.takenDate=m[1]+'-'+m[2]+'-'+m[3];
+        out.takenAt=out.takenDate+'T'+m[4]+':'+m[5]+':'+m[6];
+      }
+    }
+    const gpsIFD=readIFD(longVal(ifd0[0x8825]));
+    const latRef=ascii(gpsIFD[1]), lngRef=ascii(gpsIFD[3]);
+    const latParts=rationals(gpsIFD[2]), lngParts=rationals(gpsIFD[4]);
+    if(latParts&&lngParts&&latParts.length>=3&&lngParts.length>=3){
+      let lat=latParts[0]+latParts[1]/60+latParts[2]/3600;
+      let lng=lngParts[0]+lngParts[1]/60+lngParts[2]/3600;
+      if(latRef&&/S/i.test(latRef)) lat=-lat;
+      if(lngRef&&/W/i.test(lngRef)) lng=-lng;
+      if(isFinite(lat)&&isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&(lat!==0||lng!==0)){
+        out.gps={lat:lat,lng:lng,value:lat.toFixed(6)+', '+lng.toFixed(6)};
+      }
+    }
+    return out;
+  }catch(e){ return out; }
+}
+function haversineMeters(lat1,lng1,lat2,lng2){
+  const R=6371000, rad=d=>d*Math.PI/180;
+  const dLat=rad(lat2-lat1), dLng=rad(lng2-lng1);
+  const a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(a)));
+}
+// Decide what to do with photo GPS vs the work's current location. Pure/testable.
+function decidePhotoGeo(currentGeo,gpsList){
+  const list=(gpsList||[]).filter(g=>g&&isFinite(g.lat)&&isFinite(g.lng));
+  if(!list.length) return {action:'none',value:null,distanceMeters:null,farCount:0};
+  const first=list[0];
+  const farCount=list.slice(1).filter(g=>haversineMeters(first.lat,first.lng,g.lat,g.lng)>100).length;
+  const cur=parseLocationInput(currentGeo||'');
+  if(!cur.ok) return {action:'fill',value:first.value||(first.lat.toFixed(6)+', '+first.lng.toFixed(6)),distanceMeters:null,farCount:farCount};
+  const dist=haversineMeters(cur.lat,cur.lng,first.lat,first.lng);
+  return {action:dist<=100?'match':'conflict',
+          value:first.value||(first.lat.toFixed(6)+', '+first.lng.toFixed(6)),
+          distanceMeters:Math.round(dist),farCount:farCount};
+}
+// Photo date: fill only when empty; otherwise notice (never overwrite silently).
+function decidePhotoDate(currentDate,takenDate){
+  if(!takenDate) return {action:'none',value:null};
+  if(!currentDate) return {action:'fill',value:takenDate};
+  if(currentDate===takenDate) return {action:'match',value:takenDate};
+  return {action:'notice',value:takenDate};
+}
+function fmtTakenAt(takenAt){
+  if(!takenAt) return '';
+  const m=String(takenAt).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+  if(!m) return '';
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let str=parseInt(m[3],10)+' '+months[parseInt(m[2],10)-1]+' '+m[1];
+  if(m[4]!=null){
+    let h=parseInt(m[4],10); const ap=h>=12?'pm':'am'; h=h%12||12;
+    str+=', '+h+':'+m[5]+' '+ap;
+  }
+  return str;
+}
+// Label + taken date/time + GPS (Maps link) shown under a photo. Escaped.
+function photoMetaHtml(p){
+  const ph=normPhoto(p); if(!ph) return '';
+  let h='<div class="ph-lab">'+escH(ph.label||'Photo')+'</div>';
+  const bits=[];
+  if(ph.takenAt) bits.push('🕒 '+escH(fmtTakenAt(ph.takenAt)));
+  if(ph.gps) bits.push('📍 <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(ph.gps)+'" target="_blank" onclick="event.stopPropagation()">'+escH(ph.gps)+'</a>');
+  if(bits.length) h+='<div class="ph-meta">'+bits.join('<br>')+'</div>';
+  return h;
+}
+// PHOTOGPS-HELPERS-END
 // PHASE1-HELPERS-END
 function extractPasteGeo(){
   const box=document.getElementById('fgpaste');
@@ -744,6 +901,42 @@ function extractPasteGeo(){
   }
 }
 function delPhoto(i){ tph.splice(i,1); rPh(); }
+// Photo GPS/date notice shown under the photo picker, with choice buttons.
+let phNotice=null;
+function renderPhotoMsg(){
+  const el=document.getElementById('phmsg'); if(!el) return;
+  if(!phNotice){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='flex';
+  el.className='gsb g'+(phNotice.kind==='e'?'e':phNotice.kind==='o'?'o':'f');
+  let h=phNotice.lines.map(l=>'<div>'+escH(l)+'</div>').join('');
+  const btns=[];
+  if(phNotice.conflictValue) btns.push('<button type="button" class="btn bp" style="font-size:12.5px" onclick="usePhotoLocation()">📍 Use photo location</button>');
+  if(phNotice.dateValue) btns.push('<button type="button" class="btn bg" style="font-size:12.5px" onclick="usePhotoDate()">📅 Use photo date ('+escH(phNotice.dateValue)+')</button>');
+  if(btns.length) h+='<div class="phmsg-btns">'+btns.join('')+'</div>';
+  el.innerHTML=h;
+}
+function clearPhotoMsg(){ phNotice=null; renderPhotoMsg(); }
+function usePhotoLocation(){
+  if(!phNotice||!phNotice.conflictValue) return;
+  const v=phNotice.conflictValue;
+  setG(v);
+  const fm=document.getElementById('fgm'); fm.value=v; fm.style.display='block';
+  setGSB('o','📍 Location taken from photo: '+v);
+  phNotice.lines=['📍 Location taken from photo: '+v];
+  phNotice.conflictValue=null; phNotice.kind='o';
+  renderPhotoMsg();
+  toast('📍 Location set from photo: '+v,'var(--gr)');
+}
+function usePhotoDate(){
+  if(!phNotice||!phNotice.dateValue) return;
+  const v=phNotice.dateValue;
+  document.getElementById('fdt').value=v;
+  phNotice.lines=phNotice.lines.filter(l=>l.indexOf('Photo date is')!==0);
+  phNotice.lines.push('📅 Work date set from photo: '+v);
+  phNotice.dateValue=null;
+  renderPhotoMsg();
+  toast('📅 Work date set to '+v,'var(--gr)');
+}
 
 
 // ═══ EXPORT CSV ═══
@@ -916,7 +1109,7 @@ ${vw[t]==='table'?`<div class="tw"><div class="tw-scroll"><table><thead><tr><th>
 function nc(){const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
 
 // ═══ DETAIL PANEL ═══
-function openDP(id){const w=works.find(x=>x.id===id);if(!w)return;curDP=id;document.getElementById('dp-ti').textContent=w.name||'Work Details';document.getElementById('dp-ty').textContent=w.type+' Work';document.getElementById('dpb').innerHTML=`<div class="ds"><div class="dst">Status</div>${sp(w.status)}</div><div class="ds"><div class="dst">Location Details</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">${w.area||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">${w.lineman||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">${gl(w.geo)}</div></div></div><div class="ds"><div class="dst">Reference</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}):'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Revenue</div><div style="font-size:16px;font-weight:700;color:var(--gr)">₹${Number(w.revenue||0).toLocaleString('en-IN')}</div></div></div><div class="ds"><div class="dst">Photos (${photoCount(w)})</div><div style="display:flex;flex-wrap:wrap;gap:10px">${photoCount(w)?normPhotos(w).map(p=>`<div class="ph-wrap"><img src="${escH(p.src)}" onclick="openImg('${p.src}')" style="width:76px;height:64px;border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer"><div class="ph-lab">${escH(p.label||'Photo')}</div></div>`).join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>'}</div></div>`;document.getElementById('dp').classList.add('on');}function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
+function openDP(id){const w=works.find(x=>x.id===id);if(!w)return;curDP=id;document.getElementById('dp-ti').textContent=w.name||'Work Details';document.getElementById('dp-ty').textContent=w.type+' Work';document.getElementById('dpb').innerHTML=`<div class="ds"><div class="dst">Status</div>${sp(w.status)}</div><div class="ds"><div class="dst">Location Details</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">${w.area||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">${w.lineman||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">${gl(w.geo)}</div></div></div><div class="ds"><div class="dst">Reference</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}):'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Revenue</div><div style="font-size:16px;font-weight:700;color:var(--gr)">₹${Number(w.revenue||0).toLocaleString('en-IN')}</div></div></div><div class="ds"><div class="dst">Photos (${photoCount(w)})</div><div style="display:flex;flex-wrap:wrap;gap:10px">${photoCount(w)?normPhotos(w).map(p=>`<div class="ph-wrap wide"><img class="pt" src="${escH(p.src)}" onclick="openImg('${p.src}')" style="border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer">${photoMetaHtml(p)}</div>`).join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>'}</div></div>`;document.getElementById('dp').classList.add('on');}function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
 
 // ═══ LINEMAN DROPDOWN LOGIC ═══
 function refreshLinemen() {
@@ -968,7 +1161,7 @@ function openWM(presetType){
   eWId=null;
   document.getElementById('wm-t').textContent='➕ Add New Work';
   clrWF();
-  document.getElementById('fdt').value=new Date().toISOString().slice(0,10);
+  document.getElementById('fdt').value=todayStr();
   refreshLinemen();
   if(presetType) document.getElementById('fty').value=presetType;
   document.getElementById('wm-ov').classList.add('on');
@@ -993,12 +1186,13 @@ function editW(id){
   document.getElementById('frv').value=w.revenue||'';
   pickS(w.status||'In Progress');
   tph=normPhotos(w);
+  clearPhotoMsg();
   const pb=document.getElementById('fgpaste'); if(pb)pb.value='';
   rPh();
   document.getElementById('wm-ov').classList.add('on');
 }
-function closeWM(e){if(e&&e.target!==document.getElementById('wm-ov'))return;document.getElementById('wm-ov').classList.remove('on');eWId=null;tph=[];}
-function clrWF(){['fn','fa','fh','fco','fgt','frv','flineman','fgpaste'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});setG('');document.getElementById('fgm').style.display='none';document.getElementById('ppp').innerHTML='';const st=document.getElementById('phstamp');if(st)st.checked=false;const lb=document.getElementById('phlabel');if(lb)lb.value='Before';setGSB('','');tph=[];pickS('In Progress');}
+function closeWM(e){if(e&&e.target!==document.getElementById('wm-ov'))return;document.getElementById('wm-ov').classList.remove('on');eWId=null;tph=[];clearPhotoMsg();}
+function clrWF(){['fn','fa','fh','fco','fgt','frv','flineman','fgpaste'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});setG('');document.getElementById('fgm').style.display='none';document.getElementById('ppp').innerHTML='';const st=document.getElementById('phstamp');if(st)st.checked=false;const lb=document.getElementById('phlabel');if(lb)lb.value='Before';setGSB('','');clearPhotoMsg();tph=[];pickS('In Progress');}
 function saveW(){
   const name=document.getElementById('fn').value.trim();
   const area=document.getElementById('fa').value.trim();
@@ -1047,65 +1241,129 @@ function delW(id){
 }
 function pickS(s){document.getElementById('fst').value=s;const m={'In Progress':'s-ip','Work Done':'s-wd','Geotag Pending':'s-gp','Geotag Done':'s-gd'};Object.values(m).forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('on');});const el=document.getElementById(m[s]);if(el)el.classList.add('on');}
 
-// ═══ IMAGE COMPRESSION (Phase 1: clearer, labelled, optional stamp) ═══
-function hPh(e) {
+// ═══ PHOTOS: EXIF GPS/date first, then compression + optional stamp ═══
+function localIsoFromMs(ms){
+  const d=new Date(ms);
+  const pad=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+async function hPh(e) {
   const files = [...e.target.files];
+  e.target.value='';
   if(!files.length) return;
   const label=(document.getElementById('phlabel')||{}).value||'Before';
   const stamp=!!(document.getElementById('phstamp')||{}).checked;
-  const geo=document.getElementById('fg').value.trim();
   const workName=document.getElementById('fn').value.trim();
+  toast('Reading photo location & date...', 'var(--fw)');
+
+  // 1) Read EXIF from the ORIGINAL files first — canvas compression strips it.
+  const metas=[];
+  for(const f of files){
+    let exif={gps:null,takenAt:null,takenDate:null,hasExif:false,format:'other'};
+    try{ exif=parseExif(await f.arrayBuffer()); }catch(err){ /* keep nulls */ }
+    metas.push({file:f,exif:exif});
+  }
+
+  // 2) Location decision (before stamping, so an auto-filled location is stamped).
+  const lines=[]; let kind='o', conflictValue=null, dateValue=null;
+  const gpsList=metas.map(m=>m.exif.gps).filter(Boolean);
+  const geoDecision=decidePhotoGeo(document.getElementById('fg').value.trim(),gpsList);
+  if(geoDecision.action==='fill'){
+    setG(geoDecision.value);
+    const fm=document.getElementById('fgm'); fm.value=geoDecision.value; fm.style.display='block';
+    setGSB('o','📍 Location taken from photo: '+geoDecision.value);
+    lines.push('📍 Location taken from photo: '+geoDecision.value);
+  }else if(geoDecision.action==='match'){
+    lines.push('📍 Photo location matches the work location ('+geoDecision.value+').');
+  }else if(geoDecision.action==='conflict'){
+    kind='f'; conflictValue=geoDecision.value;
+    lines.push('⚠️ Photo location is different: '+geoDecision.value+' (about '+geoDecision.distanceMeters+' m from the current location). Current location is kept unless you tap “Use photo location”.'+(stamp?' The stamp on this photo uses the current location.':''));
+  }else{
+    const nonJpeg=metas.some(m=>m.exif.format!=='jpeg');
+    kind='e';
+    lines.push(nonJpeg
+      ? 'No GPS read from this photo — auto-fill works with original JPG photos (PNG/HEIC location is not read). Use Paste location / Auto GPS / map pin.'
+      : 'No GPS in this photo (WhatsApp photos usually lose location — use Paste location / Auto GPS / map pin).');
+  }
+  if(geoDecision.farCount>0) lines.push('⚠️ '+geoDecision.farCount+' other photo(s) have GPS far from the first photo — check they are the same site.');
+
+  // 3) Date decision from EXIF taken date (never silently overwrite).
+  const firstTaken=metas.map(m=>m.exif).find(x=>x.takenDate);
+  if(firstTaken){
+    const dateDecision=decidePhotoDate(document.getElementById('fdt').value,firstTaken.takenDate);
+    if(dateDecision.action==='fill'){
+      document.getElementById('fdt').value=dateDecision.value;
+      lines.push('📅 Work date taken from photo: '+dateDecision.value);
+    }else if(dateDecision.action==='notice'){
+      dateValue=dateDecision.value;
+      lines.push('Photo date is '+dateDecision.value+', different from the work date shown. Tap “Use photo date” if the work was done that day.');
+      if(kind==='o') kind='f';
+    }
+  }
+  phNotice={kind:kind,lines:lines,conflictValue:conflictValue,dateValue:dateValue};
+  renderPhotoMsg();
+
+  // 4) Compress + stamp. Stamp uses the (possibly auto-filled) current location.
+  const geo=document.getElementById('fg').value.trim();
   const workDate=document.getElementById('fdt').value||todayStr();
-  if(stamp && !geo) toast('⚠️ Stamp is on but location is not set — set location first, or the stamp will show date only.','var(--or)');
-  toast('Processing photo...', 'var(--fw)');
-  files.forEach(f => {
-    const r = new FileReader();
-    r.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let w = img.width, h = img.height;
-        const max = 1280;
-        if (w > max || h > max) {
-          if (w > h) { h = Math.round((h / w) * max); w = max; }
-          else { w = Math.round((w / h) * max); h = max; }
+  if(stamp && !geo) toast('⚠️ Stamp is on but location is not set — the stamp will show date only.','var(--or)');
+  let attached=0;
+  for(const m of metas){
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const r=new FileReader();
+        r.onload=()=>resolve(r.result); r.onerror=reject;
+        r.readAsDataURL(m.file);
+      });
+      const img=await new Promise((resolve,reject)=>{
+        const im=new Image();
+        im.onload=()=>resolve(im); im.onerror=reject;
+        im.src=dataUrl;
+      });
+      const canvas=document.createElement('canvas');
+      let w=img.width, h=img.height;
+      const max=1280;
+      if(w>max||h>max){
+        if(w>h){ h=Math.round((h/w)*max); w=max; }
+        else{ w=Math.round((w/h)*max); h=max; }
+      }
+      const barH=stamp?Math.max(54,Math.round(w*0.085)):0;
+      canvas.width=w; canvas.height=h+barH;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0,w,h);
+      if(stamp){
+        ctx.fillStyle='rgba(0,0,0,0.82)';
+        ctx.fillRect(0,h,w,barH);
+        ctx.fillStyle='#ffffff';
+        const fs=Math.max(15,Math.round(w*0.026));
+        ctx.font='600 '+fs+'px Arial, sans-serif';
+        ctx.textBaseline='middle';
+        const line1=label+'  •  '+workDate+(geo?'  •  '+geo:'  •  Location not set');
+        ctx.fillText(line1,Math.round(w*0.02),h+barH*0.34,w*0.96);
+        if(workName){
+          ctx.font='400 '+Math.max(13,Math.round(fs*0.85))+'px Arial, sans-serif';
+          ctx.fillText(workName,Math.round(w*0.02),h+barH*0.72,w*0.96);
         }
-        const barH = stamp ? Math.max(54, Math.round(w*0.085)) : 0;
-        canvas.width = w; canvas.height = h + barH;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        if(stamp){
-          ctx.fillStyle='rgba(0,0,0,0.82)';
-          ctx.fillRect(0,h,w,barH);
-          ctx.fillStyle='#ffffff';
-          const fs=Math.max(15,Math.round(w*0.026));
-          ctx.font='600 '+fs+'px Arial, sans-serif';
-          ctx.textBaseline='middle';
-          const line1=label+'  •  '+workDate+(geo?'  •  '+geo:'  •  Location not set');
-          ctx.fillText(line1, Math.round(w*0.02), h+barH*0.34, w*0.96);
-          if(workName){
-            ctx.font='400 '+Math.max(13,Math.round(fs*0.85))+'px Arial, sans-serif';
-            ctx.fillText(workName, Math.round(w*0.02), h+barH*0.72, w*0.96);
-          }
-        }
-        const base64Data = canvas.toDataURL('image/jpeg', 0.72);
-        tph.push({src:base64Data,label:label,addedAt:Date.now()});
-        rPh();
-        toast('✅ '+label+' photo attached!', 'var(--gr)');
-      };
-      img.onerror = () => toast('❌ Could not read that photo.','var(--re)');
-      img.src = ev.target.result;
-    };
-    r.readAsDataURL(f);
-  });
-  e.target.value='';
+      }
+      const photo={src:canvas.toDataURL('image/jpeg',0.72),label:label,addedAt:Date.now()};
+      if(m.exif.gps) photo.gps=m.exif.gps.value;
+      const takenAt=m.exif.takenAt||(m.file.lastModified?localIsoFromMs(m.file.lastModified):null);
+      if(takenAt) photo.takenAt=takenAt;
+      tph.push(photo);
+      attached++;
+      rPh();
+    }catch(err){
+      toast('❌ Could not read one photo ('+(m.file.name||'photo')+'). HEIC photos may need converting to JPG first.','var(--re)');
+    }
+  }
+  if(attached) toast('✅ '+attached+' '+label+' photo(s) attached!','var(--gr)');
 }
 function rPh() {
   document.getElementById('ppp').innerHTML = tph.map((p,i) => {
     const ph=normPhoto(p); if(!ph) return '';
     return '<div class="ph-wrap"><button type="button" class="ph-del" title="Remove photo" onclick="delPhoto('+i+')">✕</button>'
       + '<img class="pt" src="'+escH(ph.src)+'" onclick="openImg(\''+ph.src+'\')" style="cursor:pointer">'
-      + '<div class="ph-lab">'+escH(ph.label||'Photo')+'</div></div>';
+      + photoMetaHtml(ph) + '</div>';
   }).join('');
 }
 
@@ -1435,7 +1693,10 @@ function generateDailyReport(){
       +'<tr><th>Address</th><td>'+escH(addr||'—')+'</td><th>Geo tag no</th><td>'+escH(w.govtag||'—')+'</td></tr>'
       +'<tr><th>Coordinates</th><td>'+geoLink+'</td><th>Revenue</th><td>₹'+(Number(w.revenue)||0).toLocaleString('en-IN')+'</td></tr>'
       +'</table>'
-      +(photos.length?'<div class="photos">'+photos.map(p=>'<figure><img src="'+escH(p.src)+'"><figcaption>'+escH(p.label||'Photo')+'</figcaption></figure>').join('')+'</div>'
+      +(photos.length?'<div class="photos">'+photos.map(p=>'<figure><img src="'+escH(p.src)+'"><figcaption>'+escH(p.label||'Photo')
+        +(p.takenAt?'<br><span class="pmeta">🕒 '+escH(fmtTakenAt(p.takenAt))+'</span>':'')
+        +(p.gps?'<br><span class="pmeta">📍 <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.gps)+'" target="_blank">'+escH(p.gps)+'</a></span>':'')
+        +'</figcaption></figure>').join('')+'</div>'
                      :'<p class="nophoto">No photos for this work.</p>')
       +'</section>';
   }).join('');
@@ -1446,7 +1707,7 @@ function generateDailyReport(){
     +'.work{border:1px solid #ccc;border-radius:8px;padding:14px 16px;margin-bottom:16px;page-break-inside:avoid}h2{font-size:16px;margin:0 0 10px}'
     +'table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;color:#555;width:110px;padding:4px 8px 4px 0;vertical-align:top}td{padding:4px 12px 4px 0}'
     +'.photos{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}figure{margin:0;width:220px}figure img{width:220px;height:165px;object-fit:cover;border:1px solid #bbb;border-radius:6px}'
-    +'figcaption{text-align:center;font-size:12px;color:#444;margin-top:4px;font-weight:bold}.nophoto{color:#777;font-size:13px}'
+    +'figcaption{text-align:center;font-size:12px;color:#444;margin-top:4px;font-weight:bold}.pmeta{font-weight:normal;color:#555;font-size:11px}.nophoto{color:#777;font-size:13px}'
     +'button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:12px 20px;font-size:15px;cursor:pointer;margin-bottom:18px}'
     +'@media print{button{display:none}body{margin:10px}}'
     +'</style></head><body>'
