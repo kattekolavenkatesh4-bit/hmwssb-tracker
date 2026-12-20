@@ -243,6 +243,29 @@ tbody tr:hover .ra{opacity:1}
   .modal{margin:10px; max-width:calc(100vw - 20px)!important; max-height:85vh}
   .mb{padding:14px}
 }
+
+/* ══ PHASE 1: dashboard, paste-geotag, photos ══ */
+.dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+.dash-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.dash-actions .btn{flex:1;min-width:150px;justify-content:center;padding:12px 14px;font-size:14px}
+.dash-card{background:var(--s);border:1px solid var(--bd);border-radius:var(--r);padding:16px 18px;margin-bottom:16px}
+.dash-card h3{font-family:'Rajdhani',sans-serif;font-size:16px;margin-bottom:10px}
+.dash-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd);cursor:pointer}
+.dash-row:last-child{border-bottom:none}
+.dash-row:hover{color:var(--a2)}
+.pastebox{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-top:8px}
+.pastebox textarea{width:100%;background:var(--s);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font-size:13.5px;padding:9px 12px;outline:none;font-family:'DM Sans',sans-serif;resize:vertical;min-height:54px}
+.pastebox textarea:focus{border-color:var(--ac)}
+.ph-controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;grid-column:span 2;background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px}
+.ph-controls label{font-size:13px;color:var(--t2);display:flex;align-items:center;gap:7px;cursor:pointer}
+.ph-wrap{position:relative;width:76px;text-align:center}
+.ph-wrap .pt{width:76px;height:64px}
+.ph-lab{font-size:10.5px;color:var(--t2);margin-top:3px;font-weight:600}
+.ph-del{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--re);color:#fff;border:2px solid var(--s);cursor:pointer;font-size:12px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;z-index:2}
+.report-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.report-bar input[type=date]{background:var(--s2);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font-size:13.5px;padding:9px 12px;outline:none;font-family:'DM Sans',sans-serif}
+@media(max-width:860px){.ph-controls{grid-column:span 1}.dash-actions .btn{min-width:calc(50% - 6px)}}
+
 /* Custom Dropdown UI */
 .c-list { position:absolute; top:65px; left:0; right:0; background:var(--s); border:1px solid var(--bd); border-radius:7px; z-index:1000; max-height:180px; overflow-y:auto; display:none; box-shadow:0 8px 24px rgba(0,0,0,0.6); }
 .c-list.show { display:block; }
@@ -290,18 +313,30 @@ tbody tr:hover .ra{opacity:1}
   async function fbSet(col, id, data) {
     try {
       setSyncStatus('syncing', 'Saving…');
-      await _supabase.from(col).upsert({ id: String(id), data: data });
+      const { error } = await _supabase.from(col).upsert({ id: String(id), data: data });
+      if (error) throw error;
       setSyncStatus('ok', 'Synced');
+      return true;
     } catch(e) {
-      setSyncStatus('error', 'Sync failed');
+      console.warn('Sync failed for', col, e);
+      setSyncStatus('error', 'Sync failed — saved on this device only');
+      if (typeof toast === 'function') toast('⚠️ Sync failed — saved on this device only. Check internet and save again.', 'var(--re)');
+      return false;
     }
   }
   window.fbSet = fbSet;
 
   async function fbDel(col, id) {
     try {
-      await _supabase.from(col).delete().eq('id', String(id));
-    } catch(e) {}
+      const { error } = await _supabase.from(col).delete().eq('id', String(id));
+      if (error) throw error;
+      return true;
+    } catch(e) {
+      console.warn('Delete sync failed for', col, e);
+      setSyncStatus('error', 'Delete sync failed');
+      if (typeof toast === 'function') toast('⚠️ Delete did not sync — it may reappear. Check internet.', 'var(--re)');
+      return false;
+    }
   }
   window.fbDel = fbDel;
 
@@ -315,7 +350,7 @@ tbody tr:hover .ra{opacity:1}
           works = works.filter(w => String(w.id) !== payload.old.id);
         }
         saveLocalSafe('h_w', works);
-        if (cp === 'fw' || cp === 'sw') rW(cp); nc();
+        if (cp === 'fw' || cp === 'sw') rW(cp); if (cp === 'home' && typeof rHome === 'function') rHome(); nc();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'warehouse' }, payload => {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
@@ -325,7 +360,7 @@ tbody tr:hover .ra{opacity:1}
           wh = wh.filter(m => String(m.id) !== payload.old.id);
         }
         saveLocalSafe('h_wh', wh);
-        if (cp === 'wh') { rwl(); rwAlert(); if (selWh) rWhDet(selWh); } nc();
+        if (cp === 'wh') { rwl(); rwAlert(); if (selWh) rWhDet(selWh); } if (cp === 'home' && typeof rHome === 'function') rHome(); nc();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stocklog' }, payload => {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
@@ -352,6 +387,8 @@ tbody tr:hover .ra{opacity:1}
       ]);
 
       if (wSnap.error) throw wSnap.error;
+      if (whSnap.error) throw whSnap.error;
+      if (logSnap.error) throw logSnap.error;
 
       if (wSnap.data && wSnap.data.length > 0) {
         works = wSnap.data.map(d => d.data);
@@ -380,6 +417,7 @@ tbody tr:hover .ra{opacity:1}
       if (cp === 'fw' || cp === 'sw') rW(cp);
       if (cp === 'mat') rMat();
       if (cp === 'wh') { rwl(); rwAlert(); }
+      if (cp === 'home' && typeof rHome === 'function') rHome();
       nc();
       setSyncStatus('ok', 'Synced');
       startListeners();
@@ -389,6 +427,7 @@ tbody tr:hover .ra{opacity:1}
       if (cp === 'fw' || cp === 'sw') rW(cp);
       if (cp === 'mat') rMat();
       if (cp === 'wh') { rwl(); rwAlert(); }
+      if (cp === 'home' && typeof rHome === 'function') rHome();
       nc();
     }
   }
@@ -404,7 +443,9 @@ tbody tr:hover .ra{opacity:1}
 <div class="logo-sub">Contractor Dashboard</div>
 </div>
 <div class="nav">
-<div class="nl">Works</div>
+<div class="nl">Home</div>
+<button class="nb" onclick="gp('home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Dashboard</span><span class="nc" id="nc-home">0</span></button>
+<div class="nl" style="margin-top:8px">Works</div>
 <button class="nb on" onclick="gp('fw')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg><span>Freshwater Works</span><span class="nc" id="nc-fw">0</span></button>
 <button class="nb" onclick="gp('sw')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a5 5 0 0 0-5 5v3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2V7a5 5 0 0 0-5-5z"/></svg><span>Sewerage Works</span><span class="nc" id="nc-sw">0</span></button>
 <div class="nl" style="margin-top:8px">Finance</div>
@@ -421,6 +462,7 @@ tbody tr:hover .ra{opacity:1}
 <header class="topbar">
 <div class="ptitle" id="ptitle">💧 Freshwater Works</div>
 <div class="tabs">
+<button class="tab" id="tab-home" onclick="gp('home')">🏠 Home</button>
 <button class="tab t-fw" id="tab-fw" onclick="gp('fw')">💧 Freshwater</button>
 <button class="tab" id="tab-sw" onclick="gp('sw')">🔩 Sewerage</button>
 <button class="tab" id="tab-mat" onclick="gp('mat')">📦 Materials</button>
@@ -430,6 +472,7 @@ tbody tr:hover .ra{opacity:1}
 <button class="btn bp" id="addbtn" onclick="openWM()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add Work</button>
 </header>
 
+<div class="page" id="page-home"></div>
 <div class="page on" id="page-fw"></div>
 <div class="page" id="page-sw"></div>
 
@@ -507,6 +550,11 @@ tbody tr:hover .ra{opacity:1}
 <button type="button" class="gb" onclick="openMP()"><span style="font-size:20px">🗺️</span><span>Pick on Map</span><span style="font-size:10px;opacity:.7">Tap to pin</span></button>
 <button type="button" class="gb" onclick="document.getElementById('fgm').style.display='block';document.getElementById('fgm').focus()"><span style="font-size:20px">✏️</span><span>Manual</span><span style="font-size:10px;opacity:.7">Type lat,lng</span></button>
 </div>
+<div class="pastebox">
+<label class="fl" style="display:block;margin-bottom:6px">📋 Paste location (easiest)</label>
+<textarea id="fgpaste" placeholder="Paste Google Maps link, shared-location text, or coordinates like 17.3850, 78.4867"></textarea>
+<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn bp" style="font-size:12.5px" onclick="extractPasteGeo()">📍 Extract Location</button><span style="font-size:11.5px;color:var(--t3);align-self:center">Short goo.gl links: open once, then paste the full link.</span></div>
+</div>
 <input type="text" class="fn" id="fgm" placeholder="17.3850, 78.4867" style="display:none;margin-top:8px" oninput="setG(this.value)">
 <div id="gsb" style="display:none" class="gsb"></div>
 <div id="gprev" style="display:none;margin-top:8px"><a id="gpl" href="#" target="_blank" class="gl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Preview on Maps</a> <button onclick="clearG()" style="margin-left:8px;font-size:11px;color:var(--t3);cursor:pointer;padding:2px 8px;border-radius:4px;background:var(--s);border:1px solid var(--bd)">✕ Clear</button></div>
@@ -527,7 +575,13 @@ tbody tr:hover .ra{opacity:1}
 <div class="fi"><label class="fl">Work Date</label><input type="date" class="fn" id="fdt"></div>
 <div class="fi"><label class="fl">Revenue (₹)</label><input type="number" class="fn" id="frv" placeholder="0"></div>
 <div class="sh">📸 Photos</div>
-<div class="pd" onclick="document.getElementById('phi').click()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:13px;color:var(--t3);margin-top:6px">Click to upload photos · PNG, JPG</div><input type="file" id="phi" multiple accept="image/*" style="display:none" onchange="hPh(event)"></div>
+<div class="ph-controls">
+<label>Photo type
+<select class="fs2" id="phlabel" style="width:auto;padding:7px 28px 7px 10px"><option>Before</option><option>During</option><option>After</option></select></label>
+<label><input type="checkbox" id="phstamp" style="width:17px;height:17px"> Stamp date + coordinates on photo</label>
+<span style="font-size:11.5px;color:var(--t3)">Set the location above before uploading stamped photos. Clearer photos use more storage — keep to the needed shots.</span>
+</div>
+<div class="pd" onclick="document.getElementById('phi').click()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:13px;color:var(--t3);margin-top:6px">Click to upload photos · PNG, JPG (clearer quality)</div><input type="file" id="phi" multiple accept="image/*" style="display:none" onchange="hPh(event)"></div>
 <div class="pp" id="ppp"></div>
 </div></div>
 <div class="mf"><button class="btn bg" onclick="closeWM()">Cancel</button><button class="btn bp" onclick="saveW()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Save Work</button></div>
@@ -602,6 +656,7 @@ tbody tr:hover .ra{opacity:1}
   </div>
 </div>
 
+<input type="file" id="backup-file" accept=".json,application/json" style="display:none" onchange="importBackupFile(event)">
 <div class="toast" id="toast"><div class="td" id="tdot"></div><span id="tmsg"></span></div>
 
 <script>
@@ -609,12 +664,87 @@ tbody tr:hover .ra{opacity:1}
 let works=JSON.parse(localStorage.getItem('h_w')||'[]');
 let wh=JSON.parse(localStorage.getItem('h_wh')||'[]');
 let log=JSON.parse(localStorage.getItem('h_log')||'[]');
-let cp='fw',curDP=null,eWId=null,eWhId=null,selWh=null,txnT='in',mmo='all';
+let cp='home',curDP=null,eWId=null,eWhId=null,selWh=null,txnT='in',mmo='all';
 let vw={fw:'table',sw:'table'},srt={fw:{f:'date',d:-1},sw:{f:'date',d:-1}};
 let tph=[];
 let defaultLinemen = JSON.parse(localStorage.getItem('h_linemen')) || ['Parushuram', 'Venkatesh', 'dhanayya'];
 
 function nid(){ return Date.now() + Math.floor(Math.random()*10000); }
+
+// PHASE1-HELPERS-START
+function escH(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+// Old photos are plain base64 strings; new photos are {src,label,addedAt}. Normalize both.
+function normPhoto(p){
+  if(!p) return null;
+  if(typeof p==='string') return {src:p,label:'',addedAt:null};
+  if(typeof p==='object' && p.src) return {src:p.src,label:p.label||'',addedAt:p.addedAt||null};
+  return null;
+}
+function normPhotos(w){return ((w&&w.photos)||[]).map(normPhoto).filter(Boolean);}
+function photoCount(w){return normPhotos(w).length;}
+// Parse a Google Maps link / shared-location text / plain coordinates into lat,lng.
+function parseLocationInput(input){
+  const raw=String(input==null?'':input).trim();
+  if(!raw) return {ok:false,message:'Paste a location first.'};
+  let s=raw;
+  try{ s=decodeURIComponent(raw); }catch(e){ s=raw; }
+  const pats=[
+    /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/,
+    /@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|query|ll|center|destination|daddr|saddr)=(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/i,
+    /(?:lat(?:itude)?)[:\s]*(-?\d{1,3}\.\d+)[^0-9-]{0,20}(?:lng|lon|long(?:itude)?)[:\s]*(-?\d{1,3}\.\d+)/i,
+    /(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
+    /(-?\d{1,3}\.\d{3,})\s+(-?\d{1,3}\.\d{3,})/
+  ];
+  for(const p of pats){
+    const m=s.match(p);
+    if(m){
+      const lat=parseFloat(m[1]), lng=parseFloat(m[2]);
+      if(isFinite(lat)&&isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180){
+        return {ok:true,lat:lat,lng:lng,value:lat.toFixed(6)+', '+lng.toFixed(6)};
+      }
+      return {ok:false,message:'Coordinates are out of range. Check the pasted location.'};
+    }
+  }
+  if(/(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(s)){
+    return {ok:false,short:true,message:'That is a short Google Maps link — it does not contain coordinates. Open it once in Maps, then paste the full link or the coordinates here.'};
+  }
+  return {ok:false,message:'No coordinates found. Paste a full Google Maps link or coordinates like 17.3850, 78.4867.'};
+}
+function validateBackup(data){
+  if(!data||typeof data!=='object'||Array.isArray(data)) throw new Error('This is not a valid backup file.');
+  if(!Array.isArray(data.works)) throw new Error('Backup has no works list.');
+  const warehouse=data.warehouse==null?[]:data.warehouse;
+  const stocklog=data.stocklog==null?[]:data.stocklog;
+  if(!Array.isArray(warehouse)) throw new Error('Backup warehouse list is invalid.');
+  if(!Array.isArray(stocklog)) throw new Error('Backup stock log is invalid.');
+  for(const w of data.works){ if(!w||typeof w!=='object'||w.id==null) throw new Error('A work record in the backup is invalid.'); }
+  for(const m of warehouse){ if(!m||typeof m!=='object'||m.id==null) throw new Error('A warehouse record in the backup is invalid.'); }
+  for(const l of stocklog){ if(!l||typeof l!=='object'||l.id==null) throw new Error('A stock-log record in the backup is invalid.'); }
+  return {
+    works:data.works, warehouse:warehouse, stocklog:stocklog,
+    linemen:Array.isArray(data.linemen)?data.linemen.filter(x=>typeof x==='string'):null,
+    categories:Array.isArray(data.categories)?data.categories.filter(x=>typeof x==='string'):null,
+    counts:{works:data.works.length,warehouse:warehouse.length,stocklog:stocklog.length}
+  };
+}
+// PHASE1-HELPERS-END
+function extractPasteGeo(){
+  const box=document.getElementById('fgpaste');
+  const r=parseLocationInput(box?box.value:'');
+  if(r.ok){
+    setG(r.value);
+    const fm=document.getElementById('fgm'); fm.value=r.value; fm.style.display='block';
+    setGSB('o','✅ Location extracted: '+r.value);
+    toast('📍 Location set: '+r.value,'var(--gr)');
+  }else{
+    setGSB('e','❌ '+r.message);
+    toast('❌ '+r.message,'var(--re)');
+  }
+}
+function delPhoto(i){ tph.splice(i,1); rPh(); }
+
 
 // ═══ EXPORT CSV ═══
 function exportCSV(type) {
@@ -703,12 +833,13 @@ function gp(p){
   document.querySelectorAll('.tab').forEach(e=>e.className='tab');
   document.getElementById('page-'+p).classList.add('on');
   document.querySelector(`.nb[onclick="gp('${p}')"]`)?.classList.add('on');
-  const tc={fw:'t-fw',sw:'t-sw',mat:'t-mat',wh:'t-wh'};
+  const tc={home:'t-fw',fw:'t-fw',sw:'t-sw',mat:'t-mat',wh:'t-wh'};
   const t=document.getElementById('tab-'+p);if(t)t.className='tab '+tc[p];
-  const ti={fw:'💧 Freshwater Works',sw:'🔩 Sewerage Works',mat:'📦 Materials & Cost',wh:'🏭 Warehouse Stock'};
+  const ti={home:'🏠 Home Dashboard',fw:'💧 Freshwater Works',sw:'🔩 Sewerage Works',mat:'📦 Materials & Cost',wh:'🏭 Warehouse Stock'};
   document.getElementById('ptitle').textContent=ti[p];
   const ab=document.getElementById('addbtn');
   if(p==='fw'||p==='sw'){ab.style.display='inline-flex';document.getElementById('fty').value=p==='fw'?'Freshwater':'Sewerage';rW(p);}
+  else if(p==='home'){ab.style.display='inline-flex';rHome();}
   else{ab.style.display='none';if(p==='mat')rMat();if(p==='wh'){rwl();rwAlert();}}
   nc();
 }
@@ -758,9 +889,9 @@ function gl(g){if(!g||!g.trim())return '<span style="color:var(--t3);font-size:1
 
   const stats=['c1,Total,'+list.length+',All entries','c2,In Progress,'+list.filter(w=>w.status==='In Progress').length+',Active','c3,Work Done,'+list.filter(w=>w.status==='Work Done'||w.status==='Geotag Done').length+',Completed','c4,Geo Pending,'+list.filter(w=>w.status==='Geotag Pending').length+',Needs geotag'].map(s=>{const[c,l,v,ss]=s.split(',');return`<div class="sc ${c}"><div class="sl">${l}</div><div class="sv">${v}</div><div class="ss">${ss}</div></div>`;}).join('');
   
-  const trows=list.map((w,i)=>`<tr onclick="openDP(${w.id})"><td style="color:var(--t3);font-size:12px">${i+1}</td><td><div style="font-weight:600">${w.name||'—'}</div></td><td style="font-size:12px;color:var(--t2)">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.area||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.lineman||'—'}</td><td>${gl(w.geo)}</td><td>${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</td><td style="font-size:12px;color:var(--t3)">📷 ${(w.photos||[]).length}</td><td>${sp(w.status)}</td><td style="font-size:12px;color:var(--t2)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</td><td onclick="event.stopPropagation()"><div class="ra"><button class="ib" onclick="editW(${w.id})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="ib" onclick="delW(${w.id})" style="color:var(--re)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></td></tr>`).join('');
+  const trows=list.map((w,i)=>`<tr onclick="openDP(${w.id})"><td style="color:var(--t3);font-size:12px">${i+1}</td><td><div style="font-weight:600">${w.name||'—'}</div></td><td style="font-size:12px;color:var(--t2)">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.area||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.lineman||'—'}</td><td>${gl(w.geo)}</td><td>${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</td><td style="font-size:12px;color:var(--t3)">📷 ${photoCount(w)}</td><td>${sp(w.status)}</td><td style="font-size:12px;color:var(--t2)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</td><td onclick="event.stopPropagation()"><div class="ra"><button class="ib" onclick="editW(${w.id})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="ib" onclick="delW(${w.id})" style="color:var(--re)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></td></tr>`).join('');
   
-  const cards=list.map(w=>`<div class="wc" onclick="openDP(${w.id})"><div class="cs" style="background:${t==='fw'?'var(--fw)':'var(--sw)'}"></div><div class="cb"><div class="ct">${w.name||'Untitled'}</div><div class="ca">📍 ${w.area||'—'}${w.house?' · #'+w.house:''}${w.colony?' · '+w.colony:''} ${w.lineman?' · 👷 '+w.lineman:''}</div><div class="cm">${sp(w.status)}${w.geo?gl(w.geo):''}</div>${w.govtag?`<span class="gt" style="font-size:11.5px">${w.govtag}</span>`:''}</div><div class="cf"><span style="font-size:11.5px;color:var(--t3)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</span><span style="font-size:12px;color:var(--t3)">📷${(w.photos||[]).length}</span></div></div>`).join('');
+  const cards=list.map(w=>`<div class="wc" onclick="openDP(${w.id})"><div class="cs" style="background:${t==='fw'?'var(--fw)':'var(--sw)'}"></div><div class="cb"><div class="ct">${w.name||'Untitled'}</div><div class="ca">📍 ${w.area||'—'}${w.house?' · #'+w.house:''}${w.colony?' · '+w.colony:''} ${w.lineman?' · 👷 '+w.lineman:''}</div><div class="cm">${sp(w.status)}${w.geo?gl(w.geo):''}</div>${w.govtag?`<span class="gt" style="font-size:11.5px">${w.govtag}</span>`:''}</div><div class="cf"><span style="font-size:11.5px;color:var(--t3)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</span><span style="font-size:12px;color:var(--t3)">📷${photoCount(w)}</span></div></div>`).join('');
   
   const emp=`<div class="emp"><div class="ei">${t==='fw'?'💧':'🔩'}</div><div class="et">No works found</div><div>Add a new work entry above.</div></div>`;
   
@@ -782,10 +913,10 @@ ${vw[t]==='table'?`<div class="tw"><div class="tw-scroll"><table><thead><tr><th>
     if(el.setSelectionRange && cPos !== null) el.setSelectionRange(cPos, cPos);
   }
 }
-function nc(){document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
+function nc(){const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
 
 // ═══ DETAIL PANEL ═══
-function openDP(id){const w=works.find(x=>x.id===id);if(!w)return;curDP=id;document.getElementById('dp-ti').textContent=w.name||'Work Details';document.getElementById('dp-ty').textContent=w.type+' Work';document.getElementById('dpb').innerHTML=`<div class="ds"><div class="dst">Status</div>${sp(w.status)}</div><div class="ds"><div class="dst">Location Details</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">${w.area||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">${w.lineman||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">${gl(w.geo)}</div></div></div><div class="ds"><div class="dst">Reference</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}):'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Revenue</div><div style="font-size:16px;font-weight:700;color:var(--gr)">₹${Number(w.revenue||0).toLocaleString('en-IN')}</div></div></div><div class="ds"><div class="dst">Photos (${(w.photos||[]).length})</div><div style="display:flex;flex-wrap:wrap;gap:8px">${(w.photos||[]).length?w.photos.map(p=>`<img src="${p}" onclick="openImg('${p}')" style="width:80px;height:80px;border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer">`).join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>'}</div></div>`;document.getElementById('dp').classList.add('on');}function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
+function openDP(id){const w=works.find(x=>x.id===id);if(!w)return;curDP=id;document.getElementById('dp-ti').textContent=w.name||'Work Details';document.getElementById('dp-ty').textContent=w.type+' Work';document.getElementById('dpb').innerHTML=`<div class="ds"><div class="dst">Status</div>${sp(w.status)}</div><div class="ds"><div class="dst">Location Details</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">${w.area||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">${w.lineman||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">${gl(w.geo)}</div></div></div><div class="ds"><div class="dst">Reference</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}):'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Revenue</div><div style="font-size:16px;font-weight:700;color:var(--gr)">₹${Number(w.revenue||0).toLocaleString('en-IN')}</div></div></div><div class="ds"><div class="dst">Photos (${photoCount(w)})</div><div style="display:flex;flex-wrap:wrap;gap:10px">${photoCount(w)?normPhotos(w).map(p=>`<div class="ph-wrap"><img src="${escH(p.src)}" onclick="openImg('${p.src}')" style="width:76px;height:64px;border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer"><div class="ph-lab">${escH(p.label||'Photo')}</div></div>`).join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>'}</div></div>`;document.getElementById('dp').classList.add('on');}function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
 
 // ═══ LINEMAN DROPDOWN LOGIC ═══
 function refreshLinemen() {
@@ -833,12 +964,13 @@ document.addEventListener('click', e => {
 });
 
 // ═══ WORK CRUD ═══
-function openWM(){
+function openWM(presetType){
   eWId=null;
   document.getElementById('wm-t').textContent='➕ Add New Work';
   clrWF();
   document.getElementById('fdt').value=new Date().toISOString().slice(0,10);
   refreshLinemen();
+  if(presetType) document.getElementById('fty').value=presetType;
   document.getElementById('wm-ov').classList.add('on');
 }
 function editW(id){
@@ -860,23 +992,39 @@ function editW(id){
   document.getElementById('fdt').value=w.date||'';
   document.getElementById('frv').value=w.revenue||'';
   pickS(w.status||'In Progress');
-  tph=w.photos||[];
+  tph=normPhotos(w);
+  const pb=document.getElementById('fgpaste'); if(pb)pb.value='';
   rPh();
   document.getElementById('wm-ov').classList.add('on');
 }
 function closeWM(e){if(e&&e.target!==document.getElementById('wm-ov'))return;document.getElementById('wm-ov').classList.remove('on');eWId=null;tph=[];}
-function clrWF(){['fn','fa','fh','fco','fgt','frv','flineman'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});setG('');document.getElementById('fgm').style.display='none';document.getElementById('ppp').innerHTML='';tph=[];pickS('In Progress');}
+function clrWF(){['fn','fa','fh','fco','fgt','frv','flineman','fgpaste'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});setG('');document.getElementById('fgm').style.display='none';document.getElementById('ppp').innerHTML='';const st=document.getElementById('phstamp');if(st)st.checked=false;const lb=document.getElementById('phlabel');if(lb)lb.value='Before';setGSB('','');tph=[];pickS('In Progress');}
 function saveW(){
   const name=document.getElementById('fn').value.trim();
   const area=document.getElementById('fa').value.trim();
   const lineman=document.getElementById('flineman').value.trim();
+  const house=document.getElementById('fh').value.trim();
+  const colony=document.getElementById('fco').value.trim();
+  const govtag=document.getElementById('fgt').value.trim();
+  const geoRaw=document.getElementById('fg').value.trim();
+  if(!name && !area && !house && !colony){ toast('⚠️ Enter at least the work name or area/address before saving.','var(--or)'); return; }
+  let geoVal='';
+  if(geoRaw){
+    const parsed=parseLocationInput(geoRaw);
+    if(!parsed.ok){ toast('⚠️ Location is not valid coordinates. Use Auto GPS, map pin, or paste a Maps link.','var(--re)'); return; }
+    geoVal=parsed.value;
+  }
+  if(govtag && works.some(w=>String(w.id)!==String(eWId) && (w.govtag||'').trim().toLowerCase()===govtag.toLowerCase())){
+    if(!confirm('Geo tag no "'+govtag+'" is already used on another work. Save anyway?')) return;
+  }
   
   if(lineman && !defaultLinemen.includes(lineman)) {
     defaultLinemen.push(lineman);
     localStorage.setItem('h_linemen', JSON.stringify(defaultLinemen));
   }
 
-  const d={id:eWId||nid(),type:document.getElementById('fty').value,name,area,lineman,house:document.getElementById('fh').value.trim(),colony:document.getElementById('fco').value.trim(),geo:document.getElementById('fg').value.trim(),govtag:document.getElementById('fgt').value.trim(),status:document.getElementById('fst').value,date:document.getElementById('fdt').value,revenue:Number(document.getElementById('frv').value)||0,photos:tph};
+  const existingWork=eWId?works.find(w=>w.id===eWId):null;
+  const d={id:eWId||nid(),type:document.getElementById('fty').value,name,area,lineman,house,colony,geo:geoVal,govtag,status:document.getElementById('fst').value,date:document.getElementById('fdt').value,revenue:Number(document.getElementById('frv').value)||0,photos:tph,materials:existingWork?(existingWork.materials||[]):[]};
   
   if(eWId){const i=works.findIndex(w=>w.id===eWId);if(i!==-1)works[i]=d;}else works.unshift(d);
   
@@ -885,6 +1033,7 @@ function saveW(){
   
   document.getElementById('wm-ov').classList.remove('on');
   if(cp==='fw'||cp==='sw')rW(cp);
+  if(cp==='home')rHome();
   nc();toast(eWId?'Work updated!':'✅ Work added!');eWId=null;tph=[];
 }
 function delW(id){
@@ -892,14 +1041,23 @@ function delW(id){
   works=works.filter(w=>w.id!==id);
   if(window.fbDel) window.fbDel('works', id);
   if(window.saveLocalSafe) window.saveLocalSafe('h_w', works);
-  rW(cp);nc();toast('Deleted.');
+  if(cp==='fw'||cp==='sw')rW(cp);
+  if(cp==='home')rHome();
+  nc();toast('Deleted.');
 }
 function pickS(s){document.getElementById('fst').value=s;const m={'In Progress':'s-ip','Work Done':'s-wd','Geotag Pending':'s-gp','Geotag Done':'s-gd'};Object.values(m).forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('on');});const el=document.getElementById(m[s]);if(el)el.classList.add('on');}
 
-// ═══ IMAGE COMPRESSION ═══
+// ═══ IMAGE COMPRESSION (Phase 1: clearer, labelled, optional stamp) ═══
 function hPh(e) {
-  toast('Processing photo...', 'var(--fw)');
   const files = [...e.target.files];
+  if(!files.length) return;
+  const label=(document.getElementById('phlabel')||{}).value||'Before';
+  const stamp=!!(document.getElementById('phstamp')||{}).checked;
+  const geo=document.getElementById('fg').value.trim();
+  const workName=document.getElementById('fn').value.trim();
+  const workDate=document.getElementById('fdt').value||todayStr();
+  if(stamp && !geo) toast('⚠️ Stamp is on but location is not set — set location first, or the stamp will show date only.','var(--or)');
+  toast('Processing photo...', 'var(--fw)');
   files.forEach(f => {
     const r = new FileReader();
     r.onload = ev => {
@@ -907,26 +1065,48 @@ function hPh(e) {
       img.onload = () => {
         const canvas = document.createElement('canvas');
         let w = img.width, h = img.height;
-        const max = 500; 
+        const max = 1280;
         if (w > max || h > max) {
-          if (w > h) { h = (h / w) * max; w = max; }
-          else { w = (w / h) * max; h = max; }
+          if (w > h) { h = Math.round((h / w) * max); w = max; }
+          else { w = Math.round((w / h) * max); h = max; }
         }
-        canvas.width = w; canvas.height = h;
+        const barH = stamp ? Math.max(54, Math.round(w*0.085)) : 0;
+        canvas.width = w; canvas.height = h + barH;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        const base64Data = canvas.toDataURL('image/jpeg', 0.3);
-        tph.push(base64Data);
+        if(stamp){
+          ctx.fillStyle='rgba(0,0,0,0.82)';
+          ctx.fillRect(0,h,w,barH);
+          ctx.fillStyle='#ffffff';
+          const fs=Math.max(15,Math.round(w*0.026));
+          ctx.font='600 '+fs+'px Arial, sans-serif';
+          ctx.textBaseline='middle';
+          const line1=label+'  •  '+workDate+(geo?'  •  '+geo:'  •  Location not set');
+          ctx.fillText(line1, Math.round(w*0.02), h+barH*0.34, w*0.96);
+          if(workName){
+            ctx.font='400 '+Math.max(13,Math.round(fs*0.85))+'px Arial, sans-serif';
+            ctx.fillText(workName, Math.round(w*0.02), h+barH*0.72, w*0.96);
+          }
+        }
+        const base64Data = canvas.toDataURL('image/jpeg', 0.72);
+        tph.push({src:base64Data,label:label,addedAt:Date.now()});
         rPh();
-        toast('✅ Photo attached to record!', 'var(--gr)');
+        toast('✅ '+label+' photo attached!', 'var(--gr)');
       };
+      img.onerror = () => toast('❌ Could not read that photo.','var(--re)');
       img.src = ev.target.result;
     };
     r.readAsDataURL(f);
   });
+  e.target.value='';
 }
-function rPh() { 
-  document.getElementById('ppp').innerHTML = tph.map(p => `<img class="pt" src="${p}" onclick="openImg('${p}')" style="cursor:pointer">`).join(''); 
+function rPh() {
+  document.getElementById('ppp').innerHTML = tph.map((p,i) => {
+    const ph=normPhoto(p); if(!ph) return '';
+    return '<div class="ph-wrap"><button type="button" class="ph-del" title="Remove photo" onclick="delPhoto('+i+')">✕</button>'
+      + '<img class="pt" src="'+escH(ph.src)+'" onclick="openImg(\''+ph.src+'\')" style="cursor:pointer">'
+      + '<div class="ph-lab">'+escH(ph.label||'Photo')+'</div></div>';
+  }).join('');
 }
 
 // ═══ GEOTAG ═══
@@ -1192,12 +1372,153 @@ function saveTxn(){const m=wh.find(x=>x.id===selWh);if(!m)return;const date=docu
   rWhDet(m.id);rwl();rwAlert();nc();if(m.stock<=m.min&&m.min>0)toast('⚠️ Low stock: '+m.name+' ('+m.stock+' '+m.unit+')','var(--or)');else toast('✅ '+m.name+': now '+ns+' '+m.unit,'var(--gr)');
 }
 
+
+// ═══ PHASE 1: HOME DASHBOARD ═══
+function rHome(){
+  const el=document.getElementById('page-home'); if(!el) return;
+  const today=todayStr(), month=today.slice(0,7);
+  const prevDate=(document.getElementById('report-date')||{}).value||today;
+  const cnt=st=>works.filter(w=>w.status===st).length;
+  const todays=works.filter(w=>w.date===today);
+  const pending=works.filter(w=>w.status==='Geotag Pending').slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const low=wh.filter(m=>m.stock<=m.min);
+  const monthRev=works.filter(w=>(w.date||'').startsWith(month)).reduce((sum,w)=>sum+(Number(w.revenue)||0),0);
+  const rowHtml=(w,action)=>'<div class="dash-row" onclick="'+action+'('+w.id+')"><div><div style="font-weight:600;font-size:14px">'+escH(w.name||'Untitled work')+'</div>'
+    +'<div style="font-size:12px;color:var(--t3)">'+escH(w.type||'')+' · '+escH(w.area||'—')+(w.lineman?' · 👷 '+escH(w.lineman):'')+' · 📷 '+photoCount(w)+'</div></div>'
+    +'<div style="flex-shrink:0">'+sp(w.status)+'</div></div>';
+  el.innerHTML=
+    '<div class="dash-actions">'
+    +'<button class="btn bp" onclick="openWM(\'Freshwater\')">💧 Add Freshwater Work</button>'
+    +'<button class="btn bp" style="background:var(--sw)" onclick="openWM(\'Sewerage\')">🔩 Add Sewerage Work</button>'
+    +'</div>'
+    +'<div class="dash-grid">'
+    +'<div class="sc c1"><div class="sl">Today\'s Works</div><div class="sv">'+todays.length+'</div><div class="ss">'+escH(today)+'</div></div>'
+    +'<div class="sc c4"><div class="sl">In Progress</div><div class="sv">'+cnt('In Progress')+'</div><div class="ss">Active jobs</div></div>'
+    +'<div class="sc c2"><div class="sl">Work Done</div><div class="sv">'+cnt('Work Done')+'</div><div class="ss">Awaiting geotag close</div></div>'
+    +'<div class="sc c5"><div class="sl">Geotag Pending</div><div class="sv" style="color:var(--re)">'+cnt('Geotag Pending')+'</div><div class="ss">Needs location/tag</div></div>'
+    +'<div class="sc c3"><div class="sl">Geotag Done</div><div class="sv" style="color:var(--gr)">'+cnt('Geotag Done')+'</div><div class="ss">Completed</div></div>'
+    +'<div class="sc c6"><div class="sl">Revenue This Month</div><div class="sv" style="color:var(--gr);font-size:22px">₹'+monthRev.toLocaleString('en-IN')+'</div><div class="ss">'+escH(month)+'</div></div>'
+    +'<div class="sc c5"><div class="sl">Low Stock</div><div class="sv" style="color:'+(low.length?'var(--re)':'var(--gr)')+'">'+low.length+'</div><div class="ss">Materials to reorder</div></div>'
+    +'</div>'
+    +'<div class="dash-card"><h3>📄 Daily Report & Backup</h3><div class="report-bar">'
+    +'<input type="date" id="report-date" value="'+escH(prevDate)+'">'
+    +'<button class="btn bp" onclick="generateDailyReport()">📄 Daily Report (Print / PDF)</button>'
+    +'<button class="btn bg" onclick="exportBackup()">💾 Export Backup</button>'
+    +'<button class="btn bg" onclick="triggerImport()">📥 Import Backup</button>'
+    +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse and stock log as one JSON file — keep it safe.</div></div>'
+    +'<div class="dash-card"><h3>🔴 Pending Geotag ('+pending.length+') — tap to open & fix</h3>'
+    +(pending.length?pending.slice(0,25).map(w=>rowHtml(w,'editW')).join(''):'<div style="color:var(--t3);font-size:13px">Nothing pending. 🎉</div>')
+    +(pending.length>25?'<div style="font-size:12px;color:var(--t3);margin-top:8px">Showing first 25 — use Pending Routes / filters for the rest.</div>':'')
+    +'</div>'
+    +'<div class="dash-card"><h3>📋 Today\'s Works ('+todays.length+')</h3>'
+    +(todays.length?todays.map(w=>rowHtml(w,'openDP')).join(''):'<div style="color:var(--t3);font-size:13px">No works recorded for today yet.</div>')
+    +'</div>'
+    +(low.length?'<div class="dash-card"><h3>⚠️ Low Stock</h3>'+low.slice(0,10).map(m=>'<div class="dash-row" onclick="gp(\'wh\')"><span>'+escH(m.name)+'</span><b style="color:var(--re)">'+escH(m.stock)+' '+escH(m.unit||'')+'</b></div>').join('')+'</div>':'');
+}
+
+// ═══ PHASE 1: DAILY REPORT (print / save as PDF) ═══
+function generateDailyReport(){
+  const date=(document.getElementById('report-date')||{}).value||todayStr();
+  const list=works.filter(w=>w.date===date).slice().sort((a,b)=>
+    String(a.type||'').localeCompare(String(b.type||'')) || String(a.name||'').localeCompare(String(b.name||'')));
+  const totalRev=list.reduce((sum,w)=>sum+(Number(w.revenue)||0),0);
+  const fw=list.filter(w=>w.type==='Freshwater').length, sw=list.filter(w=>w.type==='Sewerage').length;
+  const pretty=new Date(date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  const cards=list.map((w,i)=>{
+    const addr=[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ');
+    const photos=normPhotos(w);
+    const geoLink=w.geo?'<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(w.geo)+'" target="_blank">'+escH(w.geo)+'</a>':'—';
+    return '<section class="work"><h2>'+(i+1)+'. '+escH(w.name||'Untitled work')+'</h2>'
+      +'<table>'
+      +'<tr><th>Type</th><td>'+escH(w.type||'—')+'</td><th>Status</th><td>'+escH(w.status||'—')+'</td></tr>'
+      +'<tr><th>Area / Zone</th><td>'+escH(w.area||'—')+'</td><th>Line Man</th><td>'+escH(w.lineman||'—')+'</td></tr>'
+      +'<tr><th>Address</th><td>'+escH(addr||'—')+'</td><th>Geo tag no</th><td>'+escH(w.govtag||'—')+'</td></tr>'
+      +'<tr><th>Coordinates</th><td>'+geoLink+'</td><th>Revenue</th><td>₹'+(Number(w.revenue)||0).toLocaleString('en-IN')+'</td></tr>'
+      +'</table>'
+      +(photos.length?'<div class="photos">'+photos.map(p=>'<figure><img src="'+escH(p.src)+'"><figcaption>'+escH(p.label||'Photo')+'</figcaption></figure>').join('')+'</div>'
+                     :'<p class="nophoto">No photos for this work.</p>')
+      +'</section>';
+  }).join('');
+  const html='<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    +'<title>HMWSSB Daily Work Report — '+escH(date)+'</title><style>'
+    +'body{font-family:Arial,sans-serif;color:#111;margin:24px}h1{font-size:22px;margin:0 0 4px}.sub{color:#555;margin-bottom:16px}'
+    +'.summary{display:flex;gap:18px;flex-wrap:wrap;background:#f2f6fa;border:1px solid #d5e0ea;border-radius:8px;padding:12px 16px;margin-bottom:18px}'
+    +'.work{border:1px solid #ccc;border-radius:8px;padding:14px 16px;margin-bottom:16px;page-break-inside:avoid}h2{font-size:16px;margin:0 0 10px}'
+    +'table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;color:#555;width:110px;padding:4px 8px 4px 0;vertical-align:top}td{padding:4px 12px 4px 0}'
+    +'.photos{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}figure{margin:0;width:220px}figure img{width:220px;height:165px;object-fit:cover;border:1px solid #bbb;border-radius:6px}'
+    +'figcaption{text-align:center;font-size:12px;color:#444;margin-top:4px;font-weight:bold}.nophoto{color:#777;font-size:13px}'
+    +'button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:12px 20px;font-size:15px;cursor:pointer;margin-bottom:18px}'
+    +'@media print{button{display:none}body{margin:10px}}'
+    +'</style></head><body>'
+    +'<button onclick="window.print()">🖨️ Print / Save as PDF</button>'
+    +'<h1>HMWSSB Daily Work Report</h1><div class="sub">'+escH(pretty)+'</div>'
+    +'<div class="summary"><span><b>Total works:</b> '+list.length+'</span><span><b>Freshwater:</b> '+fw+'</span><span><b>Sewerage:</b> '+sw+'</span>'
+    +'<span><b>Geotag pending:</b> '+list.filter(w=>w.status==='Geotag Pending').length+'</span>'
+    +'<span><b>Total revenue:</b> ₹'+totalRev.toLocaleString('en-IN')+'</span></div>'
+    +(list.length?cards:'<p>No works recorded for this date.</p>')
+    +'</body></html>';
+  const win=window.open('','_blank');
+  if(!win){ toast('⚠️ Pop-up blocked. Allow pop-ups for this site, then try Daily Report again.','var(--or)'); return; }
+  win.document.open(); win.document.write(html); win.document.close();
+}
+
+// ═══ PHASE 1: BACKUP EXPORT / IMPORT ═══
+function exportBackup(){
+  const data={app:'HMWSSB Work Tracker',version:1,exportedAt:new Date().toISOString(),
+    works:works,warehouse:wh,stocklog:log,linemen:defaultLinemen,categories:defaultCats};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='hmwssb-backup-'+todayStr()+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast('💾 Backup downloaded: '+works.length+' works, '+wh.length+' materials.','var(--gr)');
+}
+function triggerImport(){ document.getElementById('backup-file').click(); }
+async function importBackupFile(e){
+  const file=e.target.files&&e.target.files[0];
+  e.target.value='';
+  if(!file) return;
+  let parsed;
+  try{
+    const text=await file.text();
+    parsed=validateBackup(JSON.parse(text));
+  }catch(err){
+    toast('❌ Import failed: '+err.message,'var(--re)');
+    return;
+  }
+  const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+'\nWarehouse materials: '+parsed.counts.warehouse+'\nStock log entries: '+parsed.counts.stocklog
+    +'\n\nRecords not in the backup will be removed, including from the cloud. Export a backup first if unsure.';
+  if(!confirm(msg)) return;
+  const oldWorkIds=works.map(w=>String(w.id)), oldWhIds=wh.map(m=>String(m.id)), oldLogIds=log.map(l=>String(l.id));
+  works=parsed.works; wh=parsed.warehouse; log=parsed.stocklog;
+  if(parsed.linemen){ defaultLinemen=parsed.linemen; localStorage.setItem('h_linemen',JSON.stringify(defaultLinemen)); }
+  if(parsed.categories){ defaultCats=parsed.categories; localStorage.setItem('h_cats',JSON.stringify(defaultCats)); }
+  if(window.saveLocalSafe){ saveLocalSafe('h_w',works); saveLocalSafe('h_wh',wh); saveLocalSafe('h_log',log); }
+  refreshCats(); nc();
+  if(cp==='home')rHome();
+  if(cp==='fw'||cp==='sw')rW(cp);
+  toast('📥 Backup loaded on this device. Syncing to cloud…','var(--fw)');
+  let syncOk=true;
+  if(window.fbSet&&window.fbDel){
+    const newWorkIds=new Set(works.map(w=>String(w.id))), newWhIds=new Set(wh.map(m=>String(m.id))), newLogIds=new Set(log.map(l=>String(l.id)));
+    for(const id of oldWorkIds) if(!newWorkIds.has(id)) syncOk=(await fbDel('works',id))&&syncOk;
+    for(const id of oldWhIds) if(!newWhIds.has(id)) syncOk=(await fbDel('warehouse',id))&&syncOk;
+    for(const id of oldLogIds) if(!newLogIds.has(id)) syncOk=(await fbDel('stocklog',id))&&syncOk;
+    for(const w of works) syncOk=(await fbSet('works',w.id,w))&&syncOk;
+    for(const m of wh) syncOk=(await fbSet('warehouse',m.id,m))&&syncOk;
+    for(const l of log) syncOk=(await fbSet('stocklog',l.id,l))&&syncOk;
+  }
+  toast(syncOk?'✅ Backup imported and synced.':'⚠️ Backup imported on this device, but cloud sync had errors. Check internet and import again.',
+        syncOk?'var(--gr)':'var(--or)');
+}
+
 // ═══ TOAST ═══
 function toast(msg,col='var(--gr)'){const t=document.getElementById('toast');document.getElementById('tmsg').textContent=msg;document.getElementById('tdot').style.background=col;t.style.borderColor=col;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3200);}
 
 // ═══ INIT ═══
 refreshCats();
-gp('fw');
+gp('home');
 </script>
 </body>
 </html>
