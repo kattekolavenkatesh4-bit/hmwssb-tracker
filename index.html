@@ -271,6 +271,25 @@ tbody tr:hover .ra{opacity:1}
 .route-dist{font-size:11.5px;color:var(--a2);margin-top:3px}
 .route-done{flex-shrink:0;min-height:44px;padding:10px 12px}
 .dash-lineman-head{font-weight:700;font-size:13px;color:var(--a2);padding:12px 0 2px}
+.route-actions{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.route-share{min-height:44px;padding:10px 12px;justify-content:center}
+.share-fallback-text{width:100%;min-height:190px;background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-size:13.5px;padding:12px;outline:none;font-family:'DM Sans',sans-serif;resize:vertical;line-height:1.55}
+.share-fallback-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.share-fallback-btns .btn{flex:1;min-width:130px;justify-content:center;padding:12px 10px;text-decoration:none}
+.ready-summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.ready-chip{background:var(--s2);border:1px solid var(--bd);border-radius:20px;padding:6px 12px;font-size:12.5px;font-weight:600;color:var(--t2)}
+.ready-chip.ok{color:var(--gr);border-color:rgba(34,197,94,.35)}
+.ready-chip.bad{color:var(--re);border-color:rgba(239,68,68,.35)}
+.ready-item{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd);align-items:flex-start}
+.ready-item:last-child{border-bottom:none}
+.ready-main{flex:1;min-width:0;cursor:pointer}
+.ready-flags{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.ready-flag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;background:rgba(249,115,22,.13);color:var(--or);border:1px solid rgba(249,115,22,.3)}
+.ready-flag.ok{background:rgba(34,197,94,.13);color:var(--gr);border-color:rgba(34,197,94,.3)}
+.ready-actions{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.ready-actions .btn{min-height:40px;justify-content:center}
+.card-share{font-size:12px;padding:6px 10px}
+@media(max-width:560px){.route-actions{width:100%;margin-left:40px;flex-direction:row}.route-actions .btn{flex:1}.ready-item{flex-wrap:wrap}.ready-actions{width:100%;flex-direction:row}.ready-actions .btn{flex:1}}
 @media(max-width:560px){.route-stop{flex-wrap:wrap}.route-done{width:100%;justify-content:center;margin-left:40px}}
 .pastebox{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-top:8px}
 .pastebox textarea{width:100%;background:var(--s);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font-size:13.5px;padding:9px 12px;outline:none;font-family:'DM Sans',sans-serif;resize:vertical;min-height:54px}
@@ -663,7 +682,7 @@ tbody tr:hover .ra{opacity:1}
 </div></div>
 
 <div class="dp" id="dp">
-<div class="dh"><button class="ib" onclick="closeDP()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="5" x2="5" y2="19"/><line x1="5" y1="5" x2="19" y2="19"/></svg></button><div style="flex:1"><div id="dp-ti" style="font-weight:700;font-size:15px"></div><div id="dp-ty" style="font-size:12px;color:var(--t3)"></div></div><button class="btn bg" style="font-size:12px" onclick="editW(curDP)">Edit</button></div>
+<div class="dh"><button class="ib" onclick="closeDP()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="5" x2="5" y2="19"/><line x1="5" y1="5" x2="19" y2="19"/></svg></button><div style="flex:1"><div id="dp-ti" style="font-weight:700;font-size:15px"></div><div id="dp-ty" style="font-size:12px;color:var(--t3)"></div></div><button class="btn bg" style="font-size:12px" onclick="shareWorkById(curDP,event)">↗ Share</button><button class="btn bg" style="font-size:12px" onclick="editW(curDP)">Edit</button></div>
 <div class="db2" id="dpb"></div></div>
 
 <!-- Image Viewer Modal -->
@@ -679,6 +698,30 @@ tbody tr:hover .ra{opacity:1}
   <div class="modal" onclick="event.stopPropagation()">
     <div class="mh"><div class="mt">🗺️ Pending Geotag Routes</div><button class="mc" onclick="closeRoutesOv()">✕</button></div>
     <div class="mb" id="routes-b"></div>
+  </div>
+</div>
+
+<!-- Visit Readiness Modal -->
+<div class="ov" id="readiness-ov" onclick="closeReadinessOv(event)" style="z-index:410">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="mh"><div class="mt">✅ Geotag Visit Readiness</div><button class="mc" onclick="closeReadinessOv()">✕</button></div>
+    <div class="mb" id="readiness-b"></div>
+  </div>
+</div>
+
+<!-- Share Fallback Modal -->
+<div class="ov" id="share-ov" onclick="closeShareOv(event)" style="z-index:950">
+  <div class="modal" onclick="event.stopPropagation()" style="max-width:560px">
+    <div class="mh"><div class="mt" id="share-title">↗ Share</div><button class="mc" onclick="closeShareOv()">✕</button></div>
+    <div class="mb">
+      <div style="font-size:13px;color:var(--t3);margin-bottom:10px">Send this on WhatsApp, or copy it and paste anywhere.</div>
+      <textarea class="share-fallback-text" id="share-text" readonly></textarea>
+      <div class="share-fallback-btns">
+        <a class="btn bGr" id="share-wa" href="#" target="_blank" rel="noopener">💬 WhatsApp</a>
+        <button class="btn bp" onclick="copyShareText()">📋 Copy text</button>
+        <button class="btn bg" onclick="closeShareOv()">Close</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1020,12 +1063,13 @@ function cmpRouteWork(a,b){
 }
 // Visit order: nearest-neighbour chain over works WITH coordinates, starting
 // from the oldest pending work; works without coordinates go last, by date.
-function orderRouteStops(list){
+function orderRouteStops(list,origin){
+  const originCoords=(origin&&isFinite(origin.lat)&&isFinite(origin.lng))?origin:null;
   const withCoords=[], withoutCoords=[];
   (list||[]).forEach(w=>{ const c=parseWorkCoords(w); if(c) withCoords.push({work:w,coords:c}); else withoutCoords.push({work:w,coords:null}); });
   withCoords.sort((x,y)=>cmpRouteWork(x.work,y.work));
   const ordered=[];
-  let remaining=withCoords.slice(), current=null;
+  let remaining=withCoords.slice(), current=originCoords?{coords:originCoords}:null;
   while(remaining.length){
     let pickIdx=0;
     if(current){
@@ -1043,7 +1087,7 @@ function orderRouteStops(list){
   withoutCoords.forEach(st=>{ st.distFromPrevMeters=null; ordered.push(st); });
   return ordered;
 }
-function groupPendingRoutes(pending,mode){
+function groupPendingRoutes(pending,mode,origin){
   const map=new Map();
   (pending||[]).forEach(w=>{
     const label=routeGroupLabel(w,mode);
@@ -1060,7 +1104,7 @@ function groupPendingRoutes(pending,mode){
     const worksInGroup=map.get(label);
     const areas=[...new Set(worksInGroup.map(w=>String(w.area||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     const linemen=[...new Set(worksInGroup.map(w=>String(w.lineman||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    return {label:label,stops:orderRouteStops(worksInGroup),count:worksInGroup.length,areas:areas,linemen:linemen};
+    return {label:label,stops:orderRouteStops(worksInGroup,origin),count:worksInGroup.length,areas:areas,linemen:linemen};
   });
 }
 function routeStopLocationText(stop){
@@ -1070,10 +1114,11 @@ function routeStopLocationText(stop){
   const addr=[w.house?'#'+w.house:'',w.colony||'',w.area||''].filter(Boolean).join(' ').trim();
   return (addr?addr+' ':'')+'Hyderabad';
 }
-function buildRouteMapsUrl(stops){
+function buildRouteMapsUrl(stops,origin){
   const locs=(stops||[]).map(routeStopLocationText).filter(Boolean);
   if(!locs.length) return '';
   let url='https://www.google.com/maps/dir/?api=1&travelmode=driving';
+  if(origin&&isFinite(origin.lat)&&isFinite(origin.lng)) url+='&origin='+encodeURIComponent(origin.lat.toFixed(6)+', '+origin.lng.toFixed(6));
   if(locs.length===1) return url+'&destination='+encodeURIComponent(locs[0]);
   const dest=locs[locs.length-1], waypoints=locs.slice(0,-1);
   return url+'&destination='+encodeURIComponent(dest)+'&waypoints='+encodeURIComponent(waypoints.join('|'));
@@ -1091,7 +1136,224 @@ function fmtRouteDist(meters){
 }
 // ROUTE-HELPERS-END
 
+// SHARE-READINESS-HELPERS-START
+function workAddressText(w){
+  return [w&&w.house?'#'+w.house:'',(w&&w.colony)||''].filter(Boolean).join(', ');
+}
+function workMapsUrl(w){
+  const c=parseWorkCoords(w);
+  if(c) return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.lat.toFixed(6)+', '+c.lng.toFixed(6));
+  const q=[workAddressText(w),(w&&w.area)||'','Hyderabad'].filter(Boolean).join(', ');
+  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
+}
+function fmtWorkDate(w){
+  if(!w||!w.date) return '';
+  const d=new Date(String(w.date).slice(0,10)+'T00:00:00');
+  return isNaN(d)?String(w.date):d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+}
+// One share containing the work name AND its location (for the government person).
+function buildWorkShareText(w){
+  w=w||{};
+  const lines=[];
+  lines.push('HMWSSB Work: '+(String(w.name||'').trim()||'Untitled work'));
+  if(w.type) lines.push('Type: '+w.type);
+  if(String(w.area||'').trim()) lines.push('Area: '+String(w.area).trim());
+  const addr=workAddressText(w);
+  if(addr) lines.push('Address: '+addr);
+  if(String(w.lineman||'').trim()) lines.push('Lineman (area reference): '+String(w.lineman).trim());
+  const dt=fmtWorkDate(w);
+  if(dt) lines.push('Date: '+dt);
+  if(w.status) lines.push('Status: '+w.status);
+  if(String(w.govtag||'').trim()) lines.push('Geo tag no: '+String(w.govtag).trim());
+  lines.push('Location: '+workMapsUrl(w));
+  if(!parseWorkCoords(w)) lines.push('(Exact coordinates not set — link searches by address.)');
+  return lines.join('\n');
+}
+function buildWorkShareData(w){
+  return {title:'HMWSSB Work: '+(String((w&&w.name)||'').trim()||'Untitled work'),text:buildWorkShareText(w),url:workMapsUrl(w)};
+}
+// orderedStops: route stops ({work,coords}) or plain works, already in visit sequence.
+function buildRouteShareText(groupName,orderedStops,mode,origin){
+  const stops=(orderedStops||[]).map(st=>(st&&st.work)?st:{work:st,coords:parseWorkCoords(st)});
+  const lines=[];
+  lines.push('HMWSSB Pending Geotag Works');
+  lines.push((mode==='area'?'Area: ':'Lineman (area reference): ')+(String(groupName||'').trim()||'—'));
+  lines.push('Total stops: '+stops.length+' (in visit order)');
+  lines.push('');
+  stops.forEach((st,i)=>{
+    const w=st.work||{};
+    lines.push((i+1)+'. '+(String(w.name||'').trim()||'Untitled work')+(w.type?' ('+w.type+')':''));
+    const place=[String(w.area||'').trim(),workAddressText(w)].filter(Boolean).join(' · ');
+    if(place) lines.push('   '+place);
+    const dt=fmtWorkDate(w);
+    if(dt) lines.push('   Date: '+dt);
+    if(String(w.govtag||'').trim()) lines.push('   Geo tag no: '+String(w.govtag).trim());
+    lines.push('   Location: '+workMapsUrl(w));
+  });
+  const batches=splitRouteBatches(stops);
+  if(batches.length){
+    lines.push('');
+    batches.forEach((b,bi)=>{
+      lines.push((batches.length>1?'Route '+(bi+1)+' (Stops '+b.start+'–'+b.end+')':'Full route')+': '+buildRouteMapsUrl(b.stops,origin));
+    });
+  }
+  return lines.join('\n');
+}
+function buildRouteShareData(groupName,orderedStops,mode,origin){
+  const stops=(orderedStops||[]).map(st=>(st&&st.work)?st:{work:st,coords:parseWorkCoords(st)});
+  const firstBatch=splitRouteBatches(stops)[0];
+  return {title:'HMWSSB Pending Geotag Works — '+(String(groupName||'').trim()||'Route'),
+    text:buildRouteShareText(groupName,stops,mode,origin),
+    url:firstBatch?buildRouteMapsUrl(firstBatch.stops,origin):''};
+}
+// Ready = coordinates + at least one photo + area/address present.
+// A missing After photo is flagged as a warning; a missing govtag number is
+// NOT flagged (it is assigned during the government visit itself).
+function workReadiness(w){
+  w=w||{};
+  const photos=normPhotos(w);
+  const hasCoords=!!parseWorkCoords(w);
+  const hasAfter=photos.some(ph=>String(ph.label||'').trim().toLowerCase()==='after');
+  const hasPlace=!!(String(w.area||'').trim()||workAddressText(w));
+  const missing=[];
+  if(!hasCoords) missing.push({code:'no-coords',label:'⚠️ No coordinates'});
+  if(!photos.length) missing.push({code:'no-photos',label:'⚠️ No photos'});
+  else if(!hasAfter) missing.push({code:'no-after-photo',label:'⚠️ No After photo'});
+  if(!hasPlace) missing.push({code:'no-place',label:'⚠️ No area/address'});
+  const ready=hasCoords&&photos.length>0&&hasPlace;
+  return {ready:ready,missing:missing,hasCoords:hasCoords,photoCount:photos.length,hasAfter:hasAfter,hasPlace:hasPlace};
+}
+function readinessSummary(pending){
+  const list=pending||[];
+  const rs=list.map(workReadiness);
+  return {total:list.length,
+    ready:rs.filter(r=>r.ready).length,
+    notReady:rs.filter(r=>!r.ready).length,
+    noCoords:rs.filter(r=>!r.hasCoords).length,
+    noPhotos:rs.filter(r=>r.photoCount===0).length,
+    noAfter:rs.filter(r=>r.photoCount>0&&!r.hasAfter).length,
+    noPlace:rs.filter(r=>!r.hasPlace).length};
+}
+// SHARE-READINESS-HELPERS-END
+
+
+// ═══ SHARE (work / route list) ═══
+let currentShareData=null;
+function openShareFallback(data){
+  currentShareData=data;
+  document.getElementById('share-title').textContent='↗ '+(data.title||'Share');
+  document.getElementById('share-text').value=data.text||'';
+  document.getElementById('share-wa').href='https://wa.me/?text='+encodeURIComponent(data.text||'');
+  document.getElementById('share-ov').classList.add('on');
+}
+function closeShareOv(e){ if(e&&e.target!==document.getElementById('share-ov')) return; document.getElementById('share-ov').classList.remove('on'); }
+async function copyShareText(){
+  const txt=(currentShareData&&currentShareData.text)||document.getElementById('share-text').value||'';
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(txt); }
+    else{
+      const ta=document.getElementById('share-text'); ta.focus(); ta.select();
+      if(!document.execCommand('copy')) throw new Error('copy failed');
+    }
+    toast('📋 Copied — paste it anywhere');
+  }catch(e){ toast('Copy failed — long-press the text to copy it','var(--or)'); }
+}
+// Returns 'shared' | 'cancelled' | 'fallback'. Cancelling the share sheet is silent.
+async function shareData(data){
+  if(navigator.share){
+    try{
+      const payload={title:data.title,text:data.text};
+      if(data.url) payload.url=data.url;
+      await navigator.share(payload);
+      return 'shared';
+    }catch(e){
+      if(e&&(e.name==='AbortError'||e.name==='NotAllowedError')) return 'cancelled';
+      openShareFallback(data);
+      return 'fallback';
+    }
+  }
+  openShareFallback(data);
+  return 'fallback';
+}
+function shareWorkById(id,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  const w=works.find(x=>String(x.id)===String(id));
+  if(!w){ toast('Work not found','var(--re)'); return; }
+  return shareData(buildWorkShareData(w));
+}
+function shareRouteGroup(gi,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  const g=routeGroupsCache[gi]; if(!g) return;
+  return shareData(buildRouteShareData(g.label,g.stops,routeGroupMode,routeOrigin));
+}
+function shareRouteStop(gi,si,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
+  return shareData(buildWorkShareData(g.stops[si].work));
+}
+
+// ═══ GEOTAG VISIT READINESS ═══
+function openReadiness(){
+  renderReadiness();
+  document.getElementById('readiness-ov').classList.add('on');
+}
+function closeReadinessOv(e){ if(e&&e.target!==document.getElementById('readiness-ov')) return; document.getElementById('readiness-ov').classList.remove('on'); }
+function readinessEdit(id){
+  closeReadinessOv();
+  editW(id);
+}
+function renderReadiness(){
+  const pending=works.filter(w=>w.status==='Geotag Pending');
+  const sum=readinessSummary(pending);
+  let h='<div style="margin-bottom:12px;color:var(--t3);font-size:13px">Check this before the government person comes. '
+    +'A work is <b>Ready</b> when it has coordinates, at least one photo, and area/address. '
+    +'The geo tag number is given during the visit, so it is not counted here. Tap a work to fix it.</div>';
+  h+='<div class="ready-summary">'
+    +'<span class="ready-chip">🔴 Pending: '+sum.total+'</span>'
+    +'<span class="ready-chip ok">✅ Ready: '+sum.ready+'</span>'
+    +'<span class="ready-chip '+(sum.notReady?'bad':'ok')+'">⚠️ Needs attention: '+sum.notReady+'</span>'
+    +(sum.noCoords?'<span class="ready-chip bad">No coordinates: '+sum.noCoords+'</span>':'')
+    +(sum.noPhotos?'<span class="ready-chip bad">No photos: '+sum.noPhotos+'</span>':'')
+    +(sum.noAfter?'<span class="ready-chip">No After photo: '+sum.noAfter+'</span>':'')
+    +(sum.noPlace?'<span class="ready-chip bad">No area/address: '+sum.noPlace+'</span>':'')
+    +'</div>';
+  if(!pending.length){
+    h+='<div class="emp"><div class="ei">✅</div><div class="et">Nothing pending</div><div>No works are waiting for geotag. 🎉</div></div>';
+  } else {
+    const groups=groupPendingRoutes(pending,'lineman');
+    groups.forEach(g=>{
+      // Within a lineman: oldest first for the readiness check.
+      const items=g.stops.map(st=>st.work).slice().sort(cmpRouteWork);
+      h+='<div class="route-group"><div class="route-group-head"><div>'
+        +'<div class="route-group-name">👷 '+escH(g.label)+'</div>'
+        +'<div class="route-group-sub">'+g.count+' pending'+(g.areas.length?' · Areas: '+g.areas.map(escH).join(', '):'')+'</div>'
+        +'</div></div>'
+        +items.map(w=>{
+          const r=workReadiness(w);
+          const addr=workAddressText(w);
+          const dateTxt=fmtWorkDate(w)||'No date';
+          const typeTxt=w.type==='Sewerage'?'🔩 Sewerage':'💧 Freshwater';
+          const flags=(r.ready?'<span class="ready-flag ok">✅ Ready</span>':'')
+            +r.missing.map(m=>'<span class="ready-flag">'+escH(m.label)+'</span>').join('');
+          return '<div class="ready-item">'
+            +'<div class="ready-main" onclick="readinessEdit('+w.id+')" title="Tap to edit / fix">'
+            +'<div class="route-stop-name">'+escH(w.name||'Untitled work')+'</div>'
+            +'<div class="route-meta">'+typeTxt+' · '+escH(w.area||'—')+(addr?' · '+escH(addr):'')+'<br>📅 '+escH(dateTxt)+' · 📷 '+r.photoCount+' photo'+(r.photoCount===1?'':'s')+(r.hasCoords?' · 📍 Coordinates set':'')+'</div>'
+            +'<div class="ready-flags">'+flags+'</div>'
+            +'</div>'
+            +'<div class="ready-actions">'
+            +'<button class="btn bg" onclick="shareWorkById('+w.id+',event)">↗ Share</button>'
+            +'<button class="btn bp" onclick="readinessEdit('+w.id+')">✏️ Fix</button>'
+            +'</div></div>';
+        }).join('')
+        +'</div>';
+    });
+  }
+  document.getElementById('readiness-b').innerHTML=h;
+}
+
 let routeGroupMode='lineman';
+let routeOrigin=null;
 let routeGroupsCache=[];
 function openRoutes(mode){
   if(mode==='lineman'||mode==='area') routeGroupMode=mode;
@@ -1100,7 +1362,7 @@ function openRoutes(mode){
 }
 function renderRoutes(){
   const pending=works.filter(w=>w.status==='Geotag Pending');
-  const groups=groupPendingRoutes(pending,routeGroupMode);
+  const groups=groupPendingRoutes(pending,routeGroupMode,routeOrigin);
   routeGroupsCache=groups;
   let h='<div class="route-toggle">'
     +'<button class="btn bg'+(routeGroupMode==='lineman'?' on':'')+'" onclick="openRoutes(\'lineman\')">👷 By Lineman</button>'
@@ -1110,7 +1372,14 @@ function renderRoutes(){
     +(routeGroupMode==='lineman'
       ? 'Grouped by lineman — finish one lineman\'s stops in the numbered order, then move to the next. '
       : 'Grouped by area, stops in the numbered order. ')
-    +'Order starts from the oldest pending work and then goes to the nearest next stop. Google Maps takes up to '+ROUTE_BATCH_SIZE+' stops per route, so longer lists are split into Route 1, Route 2…</div>';
+    +(routeOrigin?'Order starts from <b>your current location</b> and then goes to the nearest next stop. ':'Order starts from the oldest pending work and then goes to the nearest next stop. ')
+    +'Google Maps takes up to '+ROUTE_BATCH_SIZE+' stops per route, so longer lists are split into Route 1, Route 2…</div>'
+    +'<div class="route-toggle">'
+    +'<button class="btn bg" onclick="closeRoutesOv();openReadiness()">✅ Visit Readiness</button>'
+    +(routeOrigin
+      ? '<button class="btn bg on" onclick="clearRouteOrigin()">📍 From my location ✕</button>'
+      : '<button class="btn bg" onclick="useMyLocationForRoutes()">📍 Start from my location</button>')
+    +'</div>';
   if(!pending.length){
     h+='<div class="emp"><div class="ei">🗺️</div><div class="et">No pending routes</div><div>Nothing is waiting for geotag. 🎉</div></div>';
   } else {
@@ -1124,6 +1393,7 @@ function renderRoutes(){
         +'<div class="route-group-sub">'+sub+'</div></div></div>'
         +'<div class="route-batches">'
         +batches.map((b,bi)=>'<button class="btn bp" onclick="startRouteBatch('+gi+','+bi+')">🧭 '+(batches.length>1?'Route '+(bi+1)+' · Stops '+b.start+'–'+b.end:'Start Route')+'</button>').join('')
+        +'<button class="btn bg" onclick="shareRouteGroup('+gi+',event)">↗ Share list</button>'
         +'</div>'
         +g.stops.map((st,si)=>{
           const w=st.work;
@@ -1140,7 +1410,8 @@ function renderRoutes(){
             +'</div>'
             +(st.distFromPrevMeters!=null?'<div class="route-dist">↓ approx '+fmtRouteDist(st.distFromPrevMeters)+' from previous stop (straight line)</div>':'')
             +'</div>'
-            +'<button class="btn bGr route-done" onclick="markGeotagDone('+gi+','+si+',event)">✓ Geotag Done</button>'
+            +'<div class="route-actions"><button class="btn bg route-share" onclick="shareRouteStop('+gi+','+si+',event)">↗ Share</button>'
+            +'<button class="btn bGr route-done" onclick="markGeotagDone('+gi+','+si+',event)">✓ Geotag Done</button></div>'
             +'</div>';
         }).join('')
         +'</div>';
@@ -1152,7 +1423,7 @@ function closeRoutesOv(e) { if(e && e.target !== document.getElementById('routes
 function startRouteBatch(gi,bi){
   const g=routeGroupsCache[gi]; if(!g) return;
   const batch=splitRouteBatches(g.stops)[bi]; if(!batch||!batch.stops.length) return;
-  const url=buildRouteMapsUrl(batch.stops);
+  const url=buildRouteMapsUrl(batch.stops,routeOrigin);
   if(!url) return;
   window.open(url,'_blank');
   toast('Opening Google Maps — stops '+batch.start+'–'+batch.end+'…');
@@ -1162,11 +1433,28 @@ function openRouteStop(gi,si){
   closeRoutesOv();
   openDP(g.stops[si].work.id);
 }
+function useMyLocationForRoutes(){
+  if(!navigator.geolocation){ toast('Location is not supported on this device','var(--re)'); return; }
+  toast('📍 Getting your location…','var(--fw)');
+  navigator.geolocation.getCurrentPosition(p=>{
+    routeOrigin={lat:p.coords.latitude,lng:p.coords.longitude};
+    renderRoutes();
+    toast('📍 Routes now start from your location');
+  },e=>{
+    const m={1:'Location permission denied.',2:'Location signal unavailable.',3:'Location timed out.'};
+    toast('❌ '+(m[e.code]||'Could not get location'),'var(--re)');
+  },{enableHighAccuracy:true,timeout:14000,maximumAge:0});
+}
+function clearRouteOrigin(){ routeOrigin=null; renderRoutes(); }
 function markGeotagDone(gi,si,ev){
   if(ev&&ev.stopPropagation) ev.stopPropagation();
   const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
   const w=g.stops[si].work;
   if(!confirm('Mark "'+(w.name||'this work')+'" as Geotag Done?')) return;
+  // Optional geo tag number from the government visit. Empty or Cancel here
+  // still marks it done (keeping any existing number) — he is never trapped.
+  const entered=prompt('Geo tag number (optional — leave blank to skip):',w.govtag||'');
+  if(entered!==null&&String(entered).trim()) w.govtag=String(entered).trim();
   w.status='Geotag Done';
   if(window.saveLocalSafe) window.saveLocalSafe('h_w',works);
   if(window.fbSet) fbSet('works',w.id,w);
@@ -1174,7 +1462,8 @@ function markGeotagDone(gi,si,ev){
   if(cp==='home') rHome();
   if(cp==='fw'||cp==='sw') rW(cp);
   renderRoutes();
-  toast('✅ Geotag Done: '+(w.name||'work'));
+  toast('✅ Geotag Done: '+(w.name||'work')+(w.govtag?' · '+w.govtag:''));
+  if(document.getElementById('readiness-ov').classList.contains('on')) renderReadiness();
 }
 
 // ═══ IMAGE VIEWER ═══
@@ -1245,9 +1534,9 @@ function gl(g){if(!g||!g.trim())return '<span style="color:var(--t3);font-size:1
 
   const stats=['c1,Total,'+list.length+',All entries','c2,In Progress,'+list.filter(w=>w.status==='In Progress').length+',Active','c3,Work Done,'+list.filter(w=>w.status==='Work Done'||w.status==='Geotag Done').length+',Completed','c4,Geo Pending,'+list.filter(w=>w.status==='Geotag Pending').length+',Needs geotag'].map(s=>{const[c,l,v,ss]=s.split(',');return`<div class="sc ${c}"><div class="sl">${l}</div><div class="sv">${v}</div><div class="ss">${ss}</div></div>`;}).join('');
   
-  const trows=list.map((w,i)=>`<tr onclick="openDP(${w.id})"><td style="color:var(--t3);font-size:12px">${i+1}</td><td><div style="font-weight:600">${w.name||'—'}</div></td><td style="font-size:12px;color:var(--t2)">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.area||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.lineman||'—'}</td><td>${gl(w.geo)}</td><td>${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</td><td style="font-size:12px;color:var(--t3)">📷 ${photoCount(w)}</td><td>${sp(w.status)}</td><td style="font-size:12px;color:var(--t2)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</td><td onclick="event.stopPropagation()"><div class="ra"><button class="ib" onclick="editW(${w.id})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="ib" onclick="delW(${w.id})" style="color:var(--re)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></td></tr>`).join('');
+  const trows=list.map((w,i)=>`<tr onclick="openDP(${w.id})"><td style="color:var(--t3);font-size:12px">${i+1}</td><td><div style="font-weight:600">${w.name||'—'}</div></td><td style="font-size:12px;color:var(--t2)">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.area||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.lineman||'—'}</td><td>${gl(w.geo)}</td><td>${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</td><td style="font-size:12px;color:var(--t3)">📷 ${photoCount(w)}</td><td>${sp(w.status)}</td><td style="font-size:12px;color:var(--t2)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</td><td onclick="event.stopPropagation()"><div class="ra"><button class="ib" title="Share work + location" onclick="shareWorkById(${w.id},event)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button><button class="ib" onclick="editW(${w.id})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="ib" onclick="delW(${w.id})" style="color:var(--re)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></td></tr>`).join('');
   
-  const cards=list.map(w=>`<div class="wc" onclick="openDP(${w.id})"><div class="cs" style="background:${t==='fw'?'var(--fw)':'var(--sw)'}"></div><div class="cb"><div class="ct">${w.name||'Untitled'}</div><div class="ca">📍 ${w.area||'—'}${w.house?' · #'+w.house:''}${w.colony?' · '+w.colony:''} ${w.lineman?' · 👷 '+w.lineman:''}</div><div class="cm">${sp(w.status)}${w.geo?gl(w.geo):''}</div>${w.govtag?`<span class="gt" style="font-size:11.5px">${w.govtag}</span>`:''}</div><div class="cf"><span style="font-size:11.5px;color:var(--t3)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</span><span style="font-size:12px;color:var(--t3)">📷${photoCount(w)}</span></div></div>`).join('');
+  const cards=list.map(w=>`<div class="wc" onclick="openDP(${w.id})"><div class="cs" style="background:${t==='fw'?'var(--fw)':'var(--sw)'}"></div><div class="cb"><div class="ct">${w.name||'Untitled'}</div><div class="ca">📍 ${w.area||'—'}${w.house?' · #'+w.house:''}${w.colony?' · '+w.colony:''} ${w.lineman?' · 👷 '+w.lineman:''}</div><div class="cm">${sp(w.status)}${w.geo?gl(w.geo):''}</div>${w.govtag?`<span class="gt" style="font-size:11.5px">${w.govtag}</span>`:''}</div><div class="cf"><span style="font-size:11.5px;color:var(--t3)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</span><span style="font-size:12px;color:var(--t3)">📷${photoCount(w)}</span><button class="btn bg card-share" onclick="shareWorkById(${w.id},event)">↗ Share</button></div></div>`).join('');
   
   const emp=`<div class="emp"><div class="ei">${t==='fw'?'💧':'🔩'}</div><div class="et">No works found</div><div>Add a new work entry above.</div></div>`;
   
@@ -1829,7 +2118,9 @@ function rHome(){
     +'<button class="btn bg" onclick="triggerImport()">📥 Import Backup</button>'
     +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse and stock log as one JSON file — keep it safe.</div></div>'
     +'<div class="dash-card"><h3>🔴 Pending Geotag ('+pending.length+') — by lineman</h3>'
-    +'<button class="btn bp" style="margin-bottom:8px" onclick="openRoutes()">🧭 Open Pending Routes by Lineman</button>'
+    +(()=>{const rs=readinessSummary(pending);return pending.length?'<div style="font-size:13px;color:var(--t2);margin-bottom:10px">Visit readiness: <b style="color:var(--gr)">'+rs.ready+' ready</b> · <b style="color:'+(rs.notReady?'var(--re)':'var(--gr)')+'">'+rs.notReady+' need attention</b>'+(rs.noCoords?' · '+rs.noCoords+' without coordinates':'')+(rs.noPhotos?' · '+rs.noPhotos+' without photos':'')+'</div>':'';})()
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn bp" onclick="openRoutes()">🧭 Open Pending Routes by Lineman</button>'
+    +'<button class="btn bg" onclick="openReadiness()">✅ Visit Readiness</button></div>'
     +pendingHtml
     +(pending.length>25?'<div style="font-size:12px;color:var(--t3);margin-top:8px">Showing first 25 — use Pending Routes / filters for the rest.</div>':'')
     +'</div>'
