@@ -262,6 +262,7 @@ tbody tr:hover .ra{opacity:1}
 .route-group-sub{font-size:12px;color:var(--t3);margin-top:2px}
 .route-batches{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
 .route-batches .btn{flex:1;min-width:140px;justify-content:center;padding:12px 10px;font-size:13.5px}
+.route-skip-note{margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.35);color:var(--or);font-size:12.5px;font-weight:600;line-height:1.45}
 .route-stop{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd);align-items:flex-start}
 .route-stop:last-child{border-bottom:none}
 .route-num{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
@@ -1107,26 +1108,67 @@ function groupPendingRoutes(pending,mode,origin){
     return {label:label,stops:orderRouteStops(worksInGroup,origin),count:worksInGroup.length,areas:areas,linemen:linemen};
   });
 }
-function routeStopLocationText(stop){
+function validRouteCoords(c){
+  if(!c||!isFinite(c.lat)||!isFinite(c.lng)) return null;
+  const lat=Number(c.lat), lng=Number(c.lng);
+  if(Math.abs(lat)>90||Math.abs(lng)>180||(lat===0&&lng===0)) return null;
+  return {lat:lat,lng:lng};
+}
+function routeStopCoords(stop){
   const w=(stop&&stop.work)?stop.work:stop;
-  const c=(stop&&stop.coords)?stop.coords:parseWorkCoords(w);
-  if(c) return c.lat.toFixed(6)+', '+c.lng.toFixed(6);
-  const addr=[w.house?'#'+w.house:'',w.colony||'',w.area||''].filter(Boolean).join(' ').trim();
-  return (addr?addr+' ':'')+'Hyderabad';
+  return validRouteCoords(stop&&stop.coords)||parseWorkCoords(w);
+}
+function coordText(c){ return c.lat.toFixed(6)+','+c.lng.toFixed(6); }
+// Coordinates ONLY. Address search is deliberately never used for mapping:
+// in Hyderabad an address pin is too unreliable and can stall Google Maps.
+function routeStopLocationText(stop){
+  const c=routeStopCoords(stop);
+  return c?coordText(c):'';
+}
+function normalizeRouteStops(stops){
+  return (stops||[]).map((st,i)=>{
+    const work=(st&&st.work)?st.work:st;
+    return {work:work,coords:routeStopCoords(st),displayIndex:i+1,distFromPrevMeters:(st&&st.distFromPrevMeters!=null)?st.distFromPrevMeters:null};
+  });
+}
+function coordinateRouteStops(stops){
+  return normalizeRouteStops(stops).filter(st=>!!st.coords);
+}
+function routeBatchSummary(stops){
+  const all=normalizeRouteStops(stops);
+  const withCoords=all.filter(st=>!!st.coords);
+  return {total:all.length,coordinateCount:withCoords.length,skippedCount:all.length-withCoords.length};
 }
 function buildRouteMapsUrl(stops,origin){
-  const locs=(stops||[]).map(routeStopLocationText).filter(Boolean);
+  const locs=coordinateRouteStops(stops).map(st=>coordText(st.coords));
   if(!locs.length) return '';
   let url='https://www.google.com/maps/dir/?api=1&travelmode=driving';
-  if(origin&&isFinite(origin.lat)&&isFinite(origin.lng)) url+='&origin='+encodeURIComponent(origin.lat.toFixed(6)+', '+origin.lng.toFixed(6));
-  if(locs.length===1) return url+'&destination='+encodeURIComponent(locs[0]);
+  const o=validRouteCoords(origin);
+  if(o) url+='&origin='+coordText(o);
   const dest=locs[locs.length-1], waypoints=locs.slice(0,-1);
-  return url+'&destination='+encodeURIComponent(dest)+'&waypoints='+encodeURIComponent(waypoints.join('|'));
+  url+='&destination='+dest;
+  if(waypoints.length) url+='&waypoints='+waypoints.join('%7C');
+  return url;
 }
+function buildNavigateMapsUrl(stop,origin){
+  const c=routeStopCoords(stop);
+  if(!c) return '';
+  let url='https://www.google.com/maps/dir/?api=1&travelmode=driving';
+  const o=validRouteCoords(origin);
+  if(o) url+='&origin='+coordText(o);
+  return url+'&destination='+coordText(c);
+}
+// Batches count ONLY stops with coordinates. start/end are coordinate-stop
+// ordinals (1st, 2nd... stop that will actually be sent to Google Maps);
+// displayStart/displayEnd keep the numbers shown in the full sequence.
 function splitRouteBatches(stops,size){
   const n=size||ROUTE_BATCH_SIZE, out=[];
-  const list=stops||[];
-  for(let i=0;i<list.length;i+=n) out.push({start:i+1,end:Math.min(i+n,list.length),stops:list.slice(i,i+n)});
+  const list=coordinateRouteStops(stops);
+  for(let i=0;i<list.length;i+=n){
+    const chunk=list.slice(i,i+n);
+    out.push({start:i+1,end:i+chunk.length,coordinateCount:chunk.length,
+      displayStart:chunk[0].displayIndex,displayEnd:chunk[chunk.length-1].displayIndex,stops:chunk});
+  }
   return out;
 }
 function fmtRouteDist(meters){
@@ -1142,9 +1184,8 @@ function workAddressText(w){
 }
 function workMapsUrl(w){
   const c=parseWorkCoords(w);
-  if(c) return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.lat.toFixed(6)+', '+c.lng.toFixed(6));
-  const q=[workAddressText(w),(w&&w.area)||'','Hyderabad'].filter(Boolean).join(', ');
-  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
+  if(!c) return ''; // never fall back to an address search
+  return 'https://www.google.com/maps/search/?api=1&query='+coordText(c);
 }
 function fmtWorkDate(w){
   if(!w||!w.date) return '';
@@ -1165,8 +1206,8 @@ function buildWorkShareText(w){
   if(dt) lines.push('Date: '+dt);
   if(w.status) lines.push('Status: '+w.status);
   if(String(w.govtag||'').trim()) lines.push('Geo tag no: '+String(w.govtag).trim());
-  lines.push('Location: '+workMapsUrl(w));
-  if(!parseWorkCoords(w)) lines.push('(Exact coordinates not set — link searches by address.)');
+  const mapsUrl=workMapsUrl(w);
+  lines.push(mapsUrl?'Location: '+mapsUrl:'Location: coordinates not set');
   return lines.join('\n');
 }
 function buildWorkShareData(w){
@@ -1178,7 +1219,9 @@ function buildRouteShareText(groupName,orderedStops,mode,origin){
   const lines=[];
   lines.push('HMWSSB Pending Geotag Works');
   lines.push((mode==='area'?'Area: ':'Lineman (area reference): ')+(String(groupName||'').trim()||'—'));
+  const summary=routeBatchSummary(stops);
   lines.push('Total stops: '+stops.length+' (in visit order)');
+  if(summary.skippedCount) lines.push('Route includes '+summary.coordinateCount+' stop'+(summary.coordinateCount===1?'':'s')+' with coordinates; '+summary.skippedCount+' skipped — no coordinates. Fix them in Visit Readiness.');
   lines.push('');
   stops.forEach((st,i)=>{
     const w=st.work||{};
@@ -1188,14 +1231,21 @@ function buildRouteShareText(groupName,orderedStops,mode,origin){
     const dt=fmtWorkDate(w);
     if(dt) lines.push('   Date: '+dt);
     if(String(w.govtag||'').trim()) lines.push('   Geo tag no: '+String(w.govtag).trim());
-    lines.push('   Location: '+workMapsUrl(w));
+    const stopCoords=routeStopCoords(st);
+    const mapsUrl=stopCoords?'https://www.google.com/maps/search/?api=1&query='+coordText(stopCoords):'';
+    lines.push(mapsUrl?'   Location: '+mapsUrl:'   Location: coordinates not set');
   });
   const batches=splitRouteBatches(stops);
+  lines.push('');
   if(batches.length){
-    lines.push('');
     batches.forEach((b,bi)=>{
-      lines.push((batches.length>1?'Route '+(bi+1)+' (Stops '+b.start+'–'+b.end+')':'Full route')+': '+buildRouteMapsUrl(b.stops,origin));
+      const label=batches.length>1
+        ? 'Route '+(bi+1)+' ('+b.coordinateCount+' stop'+(b.coordinateCount===1?'':'s')+' with coordinates)'
+        : 'Full route ('+b.coordinateCount+' stop'+(b.coordinateCount===1?'':'s')+' with coordinates)';
+      lines.push(label+': '+buildRouteMapsUrl(b.stops,origin));
     });
+  } else {
+    lines.push('Route: coordinates needed — no stops with coordinates yet. Fix them in Visit Readiness.');
   }
   return lines.join('\n');
 }
@@ -1216,7 +1266,7 @@ function workReadiness(w){
   const hasAfter=photos.some(ph=>String(ph.label||'').trim().toLowerCase()==='after');
   const hasPlace=!!(String(w.area||'').trim()||workAddressText(w));
   const missing=[];
-  if(!hasCoords) missing.push({code:'no-coords',label:'⚠️ No coordinates'});
+  if(!hasCoords) missing.push({code:'no-coords',label:'⚠️ No coordinates — skipped in route'});
   if(!photos.length) missing.push({code:'no-photos',label:'⚠️ No photos'});
   else if(!hasAfter) missing.push({code:'no-after-photo',label:'⚠️ No After photo'});
   if(!hasPlace) missing.push({code:'no-place',label:'⚠️ No area/address'});
@@ -1307,12 +1357,13 @@ function renderReadiness(){
   const sum=readinessSummary(pending);
   let h='<div style="margin-bottom:12px;color:var(--t3);font-size:13px">Check this before the government person comes. '
     +'A work is <b>Ready</b> when it has coordinates, at least one photo, and area/address. '
-    +'The geo tag number is given during the visit, so it is not counted here. Tap a work to fix it.</div>';
+    +'Stops without coordinates are <b>skipped in Google Maps routes</b> (address search is not used), so add coordinates here before the visit. '+
+    'The geo tag number is given during the visit, so it is not counted here. Tap a work to fix it.</div>';
   h+='<div class="ready-summary">'
     +'<span class="ready-chip">🔴 Pending: '+sum.total+'</span>'
     +'<span class="ready-chip ok">✅ Ready: '+sum.ready+'</span>'
     +'<span class="ready-chip '+(sum.notReady?'bad':'ok')+'">⚠️ Needs attention: '+sum.notReady+'</span>'
-    +(sum.noCoords?'<span class="ready-chip bad">No coordinates: '+sum.noCoords+'</span>':'')
+    +(sum.noCoords?'<span class="ready-chip bad">No coordinates — skipped in route: '+sum.noCoords+'</span>':'')
     +(sum.noPhotos?'<span class="ready-chip bad">No photos: '+sum.noPhotos+'</span>':'')
     +(sum.noAfter?'<span class="ready-chip">No After photo: '+sum.noAfter+'</span>':'')
     +(sum.noPlace?'<span class="ready-chip bad">No area/address: '+sum.noPlace+'</span>':'')
@@ -1373,7 +1424,7 @@ function renderRoutes(){
       ? 'Grouped by lineman — finish one lineman\'s stops in the numbered order, then move to the next. '
       : 'Grouped by area, stops in the numbered order. ')
     +(routeOrigin?'Order starts from <b>your current location</b> and then goes to the nearest next stop. ':'Order starts from the oldest pending work and then goes to the nearest next stop. ')
-    +'Google Maps takes up to '+ROUTE_BATCH_SIZE+' stops per route, so longer lists are split into Route 1, Route 2…</div>'
+    +'Google Maps routes include <b>only stops with coordinates</b> (up to '+ROUTE_BATCH_SIZE+' per route, split into Route 1, Route 2…). Stops without coordinates are skipped — fix them in Visit Readiness.</div>'
     +'<div class="route-toggle">'
     +'<button class="btn bg" onclick="closeRoutesOv();openReadiness()">✅ Visit Readiness</button>'
     +(routeOrigin
@@ -1385,6 +1436,7 @@ function renderRoutes(){
   } else {
     groups.forEach((g,gi)=>{
       const batches=splitRouteBatches(g.stops);
+      const summary=routeBatchSummary(g.stops);
       const sub=routeGroupMode==='lineman'
         ? g.count+' stop'+(g.count===1?'':'s')+' to visit'+(g.areas.length?' · Areas: '+g.areas.map(escH).join(', '):'')
         : g.count+' stop'+(g.count===1?'':'s')+' to visit'+(g.linemen.length?' · Linemen: '+g.linemen.map(escH).join(', '):' · No lineman assigned');
@@ -1392,9 +1444,10 @@ function renderRoutes(){
         +'<div class="route-group-name">'+(routeGroupMode==='lineman'?'👷 ':'📍 ')+escH(g.label)+'</div>'
         +'<div class="route-group-sub">'+sub+'</div></div></div>'
         +'<div class="route-batches">'
-        +batches.map((b,bi)=>'<button class="btn bp" onclick="startRouteBatch('+gi+','+bi+')">🧭 '+(batches.length>1?'Route '+(bi+1)+' · Stops '+b.start+'–'+b.end:'Start Route')+'</button>').join('')
+        +batches.map((b,bi)=>'<button class="btn bp" onclick="startRouteBatch('+gi+','+bi+')">🧭 '+(batches.length>1?'Route '+(bi+1):'Start Route')+' · '+b.coordinateCount+' stop'+(b.coordinateCount===1?'':'s')+' with coordinates</button>').join('')
         +'<button class="btn bg" onclick="shareRouteGroup('+gi+',event)">↗ Share list</button>'
         +'</div>'
+        +(summary.skippedCount?'<div class="route-skip-note">⚠️ '+summary.skippedCount+' stop'+(summary.skippedCount===1?'':'s')+' skipped — no coordinates. Fix '+(summary.skippedCount===1?'it':'them')+' in Visit Readiness.</div>':'')
         +g.stops.map((st,si)=>{
           const w=st.work;
           const addr=[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ');
@@ -1406,11 +1459,15 @@ function renderRoutes(){
             +'<div class="route-meta">'+typeTxt+' · '+escH(w.area||'—')+(addr?' · '+escH(addr):'')+'<br>'
             +'📅 '+escH(dateTxt)+(w.govtag?' · <span class="gt">'+escH(w.govtag)+'</span>':'')
             +(routeGroupMode==='area'?' · 👷 '+escH(String(w.lineman||'').trim()||'No lineman assigned'):'')
-            +'<br>'+(st.coords?'📍 Coordinates set':'⚠️ No coordinates — will search by address')
+            +'<br>'+(st.coords?'📍 Coordinates set':'⚠️ No coordinates — skipped in route')
             +'</div>'
             +(st.distFromPrevMeters!=null?'<div class="route-dist">↓ approx '+fmtRouteDist(st.distFromPrevMeters)+' from previous stop (straight line)</div>':'')
             +'</div>'
-            +'<div class="route-actions"><button class="btn bg route-share" onclick="shareRouteStop('+gi+','+si+',event)">↗ Share</button>'
+            +'<div class="route-actions">'
+            +(st.coords
+              ? '<button class="btn bp route-share" onclick="navigateRouteStop('+gi+','+si+',event)">🧭 Navigate</button>'
+              : '<button class="btn bOr route-share" onclick="editRouteStop('+gi+','+si+',event)">✏️ Fix coordinates</button>')
+            +'<button class="btn bg route-share" onclick="shareRouteStop('+gi+','+si+',event)">↗ Share</button>'
             +'<button class="btn bGr route-done" onclick="markGeotagDone('+gi+','+si+',event)">✓ Geotag Done</button></div>'
             +'</div>';
         }).join('')
@@ -1424,9 +1481,23 @@ function startRouteBatch(gi,bi){
   const g=routeGroupsCache[gi]; if(!g) return;
   const batch=splitRouteBatches(g.stops)[bi]; if(!batch||!batch.stops.length) return;
   const url=buildRouteMapsUrl(batch.stops,routeOrigin);
-  if(!url) return;
+  if(!url){ toast('⚠️ No coordinates in this route — fix them in Visit Readiness','var(--or)'); return; }
   window.open(url,'_blank');
-  toast('Opening Google Maps — stops '+batch.start+'–'+batch.end+'…');
+  toast('Opening Google Maps — '+batch.coordinateCount+' stop'+(batch.coordinateCount===1?'':'s')+' with coordinates…');
+}
+function navigateRouteStop(gi,si,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
+  const url=buildNavigateMapsUrl(g.stops[si],routeOrigin);
+  if(!url){ toast('⚠️ No coordinates for this stop — fix it in Visit Readiness','var(--or)'); return; }
+  window.open(url,'_blank');
+  toast('🧭 Opening Google Maps…');
+}
+function editRouteStop(gi,si,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
+  closeRoutesOv();
+  editW(g.stops[si].work.id);
 }
 function openRouteStop(gi,si){
   const g=routeGroupsCache[gi]; if(!g||!g.stops[si]) return;
