@@ -322,6 +322,52 @@ tbody tr:hover .ra{opacity:1}
 /* Full Screen Image Modal */
 #img-fs { max-width:100%; max-height:90vh; border-radius:8px; object-fit:contain; box-shadow:0 10px 30px rgba(0,0,0,0.5); }
 .close-img { position:absolute; top:-15px; right:-15px; background:var(--re); color:#fff; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-weight:bold; font-size:14px; display:flex; align-items:center; justify-content:center; }
+
+/* ══ BILLS REGISTER ══ */
+#bills-ov{z-index:420}
+#bills-ov .modal{max-width:920px}
+#bill-form-ov{z-index:430}
+#bill-form-ov .modal{max-width:760px}
+.bill-note{background:rgba(234,179,8,.1);border:1px solid rgba(234,179,8,.35);color:var(--ye);border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin-bottom:14px}
+.bill-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.bill-actions .btn{flex:1;min-width:130px;min-height:44px;justify-content:center}
+.bill-search{width:100%;background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-size:15px;padding:12px 14px;outline:none;font-family:'DM Sans',sans-serif;margin-bottom:10px}
+.bill-search:focus{border-color:var(--ac)}
+.bill-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.bill-filters .fi{gap:4px}
+.bill-filters .fn,.bill-filters .fs2{padding:10px;min-height:42px}
+.bill-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t2);min-height:42px;cursor:pointer}
+.bill-check input{width:19px;height:19px;flex-shrink:0}
+.bill-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-bottom:14px}
+.bill-total{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;min-width:0}
+.bill-total .bt-l{font-size:10.5px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.bill-total .bt-v{font-family:'Rajdhani',sans-serif;font-size:19px;font-weight:700;margin-top:2px;overflow-wrap:anywhere}
+.bill-missing{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.35);border-radius:10px;padding:14px;margin-bottom:16px}
+.bill-missing h3{font-family:'Rajdhani',sans-serif;font-size:16px;color:var(--re);margin-bottom:4px}
+.bill-missing .bm-sub{font-size:12.5px;color:var(--t2);line-height:1.5;margin-bottom:8px}
+.bill-missing-list{max-height:280px;overflow-y:auto}
+.bill-missing-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--bd);flex-wrap:wrap}
+.bill-missing-main{flex:1;min-width:200px;overflow-wrap:anywhere}
+.bill-missing-row .btn{min-height:44px;justify-content:center}
+.bill-card{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px;overflow-wrap:anywhere}
+.bill-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.bill-title{font-weight:700;font-size:15px;color:var(--tx)}
+.bill-meta{font-size:12.5px;color:var(--t3);line-height:1.6;margin-top:4px}
+.bill-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.bill-amounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-top:12px}
+.bill-amt{background:var(--s);border:1px solid var(--bd);border-radius:7px;padding:8px 10px;min-width:0}
+.bill-amt .ba-l{font-size:10.5px;color:var(--t3);font-weight:700;text-transform:uppercase}
+.bill-amt .ba-v{font-weight:700;font-size:14px;margin-top:2px;overflow-wrap:anywhere}
+.bill-card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bill-card-actions .btn{flex:1;min-width:100px;min-height:44px;justify-content:center}
+.bill-detail{margin-top:12px;border-top:1px solid var(--bd);padding-top:12px}
+.bill-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.bill-detail-item .bd-l{font-size:10.5px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.bill-detail-item .bd-v{font-size:13.5px;margin-top:2px;overflow-wrap:anywhere}
+.bill-match-box{margin-top:12px;background:var(--s);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6}
+.bill-import-preview{display:none;background:rgba(31,111,235,.1);border:1px solid rgba(31,111,235,.4);border-radius:8px;padding:12px;font-size:13px;line-height:1.6;margin-bottom:14px;overflow-wrap:anywhere}
+.bill-import-preview .btn{min-height:44px;justify-content:center}
+@media(max-width:560px){.bill-actions .btn{min-width:calc(50% - 4px)}.bill-filters{grid-template-columns:1fr 1fr}.bill-missing-row .btn{width:100%}}
 </style>
 
 <!-- SUPABASE INTEGRATION -->
@@ -495,6 +541,7 @@ tbody tr:hover .ra{opacity:1}
 <button class="nb" onclick="gp('sw')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a5 5 0 0 0-5 5v3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2V7a5 5 0 0 0-5-5z"/></svg><span>Sewerage Works</span><span class="nc" id="nc-sw">0</span></button>
 <div class="nl" style="margin-top:8px">Finance</div>
 <button class="nb" onclick="gp('mat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg><span>Materials & Cost</span></button>
+<button class="nb" onclick="openBills()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>Bills Register</span><span class="nc" id="nc-bills">0</span></button>
 <div class="nl" style="margin-top:8px">Inventory</div>
 <button class="nb" onclick="gp('wh')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Stock Inventory</span><span class="na" id="nc-wh">!</span></button>
 <div class="nl" style="margin-top:8px">Field Operations</div>
@@ -726,6 +773,70 @@ tbody tr:hover .ra{opacity:1}
   </div>
 </div>
 
+<!-- Bills Register Modal -->
+<div class="ov" id="bills-ov" onclick="closeBillsOv(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="mh"><div class="mt">🧾 Bills Register</div><button class="mc" onclick="closeBillsOv()" aria-label="Close Bills Register">✕</button></div>
+    <div class="mb">
+      <div class="bill-note">📱 <b>Version 1 storage:</b> bills save on this phone/browser only — they do not sync to the cloud yet. Use <b>Export CSV</b> and <b>Export Backup</b> regularly and keep those files safe. Cloud sync needs a separate Supabase table step later.<br>Matching rule: <b>geo-tag number first, then house number + area</b> — never by work name alone, because bill names are written differently.</div>
+      <div class="bill-actions">
+        <button class="btn bp" onclick="openBillForm()">➕ Add Bill</button>
+        <button class="btn bg" onclick="exportBillsCsv()">📥 Export CSV</button>
+        <button class="btn bg" onclick="document.getElementById('bills-csv-file').click()">📤 Import CSV</button>
+        <button class="btn bg" onclick="downloadBillTemplate()">🧾 CSV Template</button>
+      </div>
+      <input type="file" id="bills-csv-file" accept=".csv,text/csv" style="display:none" onchange="importBillsCsvFile(event)">
+      <div class="bill-import-preview" id="bill-import-preview"></div>
+      <label class="fl" for="bill-search" style="display:block;margin-bottom:6px">Search any column</label>
+      <input type="search" class="bill-search" id="bill-search" placeholder="Inspection ID, geo-tag, house no., area, bill no., date, amount, status…" oninput="renderBills()">
+      <div class="bill-filters">
+        <div class="fi"><label class="fl" for="bill-f-status">Status</label><select class="fs2" id="bill-f-status" onchange="renderBills()"><option value="">All statuses</option><option>Draft</option><option>Submitted</option><option>Approved</option><option>Partially Paid</option><option>Paid</option><option>Rejected</option><option>On Hold</option></select></div>
+        <div class="fi"><label class="fl" for="bill-f-type">Type</label><select class="fs2" id="bill-f-type" onchange="renderBills()"><option value="">All types</option><option>Fresh Water</option><option>Sewerage</option></select></div>
+        <div class="fi"><label class="fl" for="bill-f-area">Area</label><select class="fs2" id="bill-f-area" onchange="renderBills()"><option value="">All areas</option></select></div>
+        <div class="fi"><label class="fl" for="bill-f-match">Match</label><select class="fs2" id="bill-f-match" onchange="renderBills()"><option value="">All matches</option><option value="matched">Matched (any)</option><option value="geotag">Matched (geo-tag)</option><option value="house-area">Matched (house + area)</option><option value="multiple">Multiple matches — check</option><option value="not-done">Matched — work not Geotag Done yet</option><option value="none">Not in tracker</option><option value="duplicate">Duplicate geo-tag in bills</option></select></div>
+        <div class="fi"><label class="fl" for="bill-f-from">Bill date from</label><input type="date" class="fn" id="bill-f-from" onchange="renderBills()"></div>
+        <div class="fi"><label class="fl" for="bill-f-to">Bill date to</label><input type="date" class="fn" id="bill-f-to" onchange="renderBills()"></div>
+        <label class="bill-check"><input type="checkbox" id="bill-f-unpaid" onchange="renderBills()"> Unpaid only</label>
+        <button class="btn bg" onclick="clearBillFilters()" style="min-height:42px;justify-content:center">✕ Clear filters</button>
+      </div>
+      <div class="bill-totals" id="bill-totals"></div>
+      <div id="bill-missing"></div>
+      <div id="bills-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bill Add/Edit Modal -->
+<div class="ov" id="bill-form-ov" onclick="closeBillFormOv(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="mh"><div class="mt" id="bill-form-title">➕ Add Bill</div><button class="mc" onclick="closeBillFormOv()" aria-label="Close bill form">✕</button></div>
+    <div class="mb"><div class="fg">
+      <div class="sh">🔎 Identification (at least one required)</div>
+      <div class="fi"><label class="fl" for="bf-inspectionId">Inspection ID</label><input type="text" class="fn" id="bf-inspectionId" placeholder="Optional"></div>
+      <div class="fi"><label class="fl" for="bf-geotagNo">Geo-tag No.</label><input type="text" class="fn" id="bf-geotagNo" placeholder="As in bill / app"></div>
+      <div class="fi"><label class="fl" for="bf-houseNo">House No.</label><input type="text" class="fn" id="bf-houseNo" placeholder="e.g. 12-4-56"></div>
+      <div class="fi"><label class="fl" for="bf-billNo">Bill No.</label><input type="text" class="fn" id="bf-billNo"></div>
+      <div class="sh">📋 Work &amp; Bill Details</div>
+      <div class="fi s2"><label class="fl" for="bf-workNameBill">Work Name (as in Bill)</label><input type="text" class="fn" id="bf-workNameBill" placeholder="Copy the elaborated bill name"></div>
+      <div class="fi"><label class="fl" for="bf-area">Area</label><input type="text" class="fn" id="bf-area"></div>
+      <div class="fi"><label class="fl" for="bf-lineman">Lineman (reference)</label><input type="text" class="fn" id="bf-lineman"></div>
+      <div class="fi"><label class="fl" for="bf-type">Type</label><select class="fs2" id="bf-type"><option value="">— Not set —</option><option>Fresh Water</option><option>Sewerage</option></select></div>
+      <div class="fi"><label class="fl" for="bf-status">Status</label><select class="fs2" id="bf-status"><option>Draft</option><option>Submitted</option><option>Approved</option><option>Partially Paid</option><option>Paid</option><option>Rejected</option><option>On Hold</option></select></div>
+      <div class="fi"><label class="fl" for="bf-workDate">Work Date</label><input type="date" class="fn" id="bf-workDate"></div>
+      <div class="fi"><label class="fl" for="bf-billDate">Bill Date</label><input type="date" class="fn" id="bf-billDate"></div>
+      <div class="sh">💰 Amounts (₹)</div>
+      <div class="fi"><label class="fl" for="bf-costOfWork">Cost of Work</label><input type="number" class="fn" id="bf-costOfWork" min="0" step="any" inputmode="decimal"></div>
+      <div class="fi"><label class="fl" for="bf-amountClaimed">Amount Claimed</label><input type="number" class="fn" id="bf-amountClaimed" min="0" step="any" inputmode="decimal"></div>
+      <div class="fi"><label class="fl" for="bf-amountApproved">Amount Approved</label><input type="number" class="fn" id="bf-amountApproved" min="0" step="any" inputmode="decimal"></div>
+      <div class="fi"><label class="fl" for="bf-amountPaid">Amount Paid</label><input type="number" class="fn" id="bf-amountPaid" min="0" step="any" inputmode="decimal"></div>
+      <div class="fi"><label class="fl" for="bf-paymentDate">Payment Date</label><input type="date" class="fn" id="bf-paymentDate"></div>
+      <div class="fi"><label class="fl" for="bf-billPhotoRef">Bill Photo / File Reference</label><input type="text" class="fn" id="bf-billPhotoRef" placeholder="File name or note only — photo is not stored here"></div>
+      <div class="fi s2"><label class="fl" for="bf-remarks">Remarks</label><textarea class="fta" id="bf-remarks" rows="3"></textarea></div>
+    </div></div>
+    <div class="mf"><button class="btn bg" onclick="closeBillFormOv()" style="min-height:44px">Cancel</button><button class="btn bp" onclick="saveBillForm()" style="min-height:44px">💾 Save Bill</button></div>
+  </div>
+</div>
+
 <input type="file" id="backup-file" accept=".json,application/json" style="display:none" onchange="importBackupFile(event)">
 <div class="toast" id="toast"><div class="td" id="tdot"></div><span id="tmsg"></span></div>
 
@@ -738,6 +849,14 @@ let cp='home',curDP=null,eWId=null,eWhId=null,selWh=null,txnT='in',mmo='all';
 let vw={fw:'table',sw:'table'},srt={fw:{f:'date',d:-1},sw:{f:'date',d:-1}};
 let tph=[];
 let defaultLinemen = JSON.parse(localStorage.getItem('h_linemen')) || ['Parushuram', 'Venkatesh', 'dhanayya'];
+const BILLS_KEY='hmwssb_bills_v1';
+const BILL_STATUSES=['Draft','Submitted','Approved','Partially Paid','Paid','Rejected','On Hold'];
+const BILL_HEADERS=['Inspection ID','Geo-tag No.','House No.','Area','Lineman (ref)','Work Name (as in Bill)','Type (Fresh/Sewerage)','Work Date','Bill No.','Bill Date','Cost of Work (Rs)','Amount Claimed (Rs)','Amount Approved (Rs)','Amount Paid (Rs)','Payment Date','Status','Bill Photo/File','Remarks'];
+let bills=[];
+try{
+  const _rawBills=JSON.parse(localStorage.getItem(BILLS_KEY)||'[]');
+  if(Array.isArray(_rawBills)) bills=_rawBills.map(b=>sanitizeBill(b)).filter(b=>!validateBillInput(b).length);
+}catch(e){ bills=[]; }
 
 function nid(){ return Date.now() + Math.floor(Math.random()*10000); }
 
@@ -800,11 +919,12 @@ function validateBackup(data){
   for(const w of data.works){ if(!w||typeof w!=='object'||w.id==null) throw new Error('A work record in the backup is invalid.'); }
   for(const m of warehouse){ if(!m||typeof m!=='object'||m.id==null) throw new Error('A warehouse record in the backup is invalid.'); }
   for(const l of stocklog){ if(!l||typeof l!=='object'||l.id==null) throw new Error('A stock-log record in the backup is invalid.'); }
+  const parsedBills=parseBackupBills(data); // null = old backup without bills; keep current bills
   return {
-    works:data.works, warehouse:warehouse, stocklog:stocklog,
+    works:data.works, warehouse:warehouse, stocklog:stocklog, bills:parsedBills,
     linemen:Array.isArray(data.linemen)?data.linemen.filter(x=>typeof x==='string'):null,
     categories:Array.isArray(data.categories)?data.categories.filter(x=>typeof x==='string'):null,
-    counts:{works:data.works.length,warehouse:warehouse.length,stocklog:stocklog.length}
+    counts:{works:data.works.length,warehouse:warehouse.length,stocklog:stocklog.length,bills:parsedBills===null?null:parsedBills.length}
   };
 }
 
@@ -1629,7 +1749,7 @@ ${vw[t]==='table'?`<div class="tw"><div class="tw-scroll"><table><thead><tr><th>
     if(el.setSelectionRange && cPos !== null) el.setSelectionRange(cPos, cPos);
   }
 }
-function nc(){const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
+function nc(){const bb=document.getElementById('nc-bills');if(bb)bb.textContent=(typeof bills!=='undefined'?bills.length:0);const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
 
 // ═══ DETAIL PANEL ═══
 function openDP(id){const w=works.find(x=>x.id===id);if(!w)return;curDP=id;document.getElementById('dp-ti').textContent=w.name||'Work Details';document.getElementById('dp-ty').textContent=w.type+' Work';document.getElementById('dpb').innerHTML=`<div class="ds"><div class="dst">Status</div>${sp(w.status)}</div><div class="ds"><div class="dst">Location Details</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">${w.area||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">${w.lineman||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">${gl(w.geo)}</div></div></div><div class="ds"><div class="dst">Reference</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}):'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Revenue</div><div style="font-size:16px;font-weight:700;color:var(--gr)">₹${Number(w.revenue||0).toLocaleString('en-IN')}</div></div></div><div class="ds"><div class="dst">Photos (${photoCount(w)})</div><div style="display:flex;flex-wrap:wrap;gap:10px">${photoCount(w)?normPhotos(w).map(p=>`<div class="ph-wrap wide"><img class="pt" src="${escH(p.src)}" onclick="openImg('${p.src}')" style="border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer">${photoMetaHtml(p)}</div>`).join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>'}</div></div>`;document.getElementById('dp').classList.add('on');}function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
@@ -2172,6 +2292,7 @@ function rHome(){
     '<div class="dash-actions">'
     +'<button class="btn bp" onclick="openWM(\'Freshwater\')">💧 Add Freshwater Work</button>'
     +'<button class="btn bp" style="background:var(--sw)" onclick="openWM(\'Sewerage\')">🔩 Add Sewerage Work</button>'
+    +'<button class="btn bp" style="background:var(--ye);color:#111" onclick="openBills()">🧾 Bills Register ('+bills.length+')</button>'
     +'</div>'
     +'<div class="dash-grid">'
     +'<div class="sc c1"><div class="sl">Today\'s Works</div><div class="sv">'+todays.length+'</div><div class="ss">'+escH(today)+'</div></div>'
@@ -2187,7 +2308,7 @@ function rHome(){
     +'<button class="btn bp" onclick="generateDailyReport()">📄 Daily Report (Print / PDF)</button>'
     +'<button class="btn bg" onclick="exportBackup()">💾 Export Backup</button>'
     +'<button class="btn bg" onclick="triggerImport()">📥 Import Backup</button>'
-    +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse and stock log as one JSON file — keep it safe.</div></div>'
+    +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse, stock log and Bills Register as one JSON file — keep it safe. Bills save on this phone only in v1, so export backup/CSV regularly.</div></div>'
     +'<div class="dash-card"><h3>🔴 Pending Geotag ('+pending.length+') — by lineman</h3>'
     +(()=>{const rs=readinessSummary(pending);return pending.length?'<div style="font-size:13px;color:var(--t2);margin-bottom:10px">Visit readiness: <b style="color:var(--gr)">'+rs.ready+' ready</b> · <b style="color:'+(rs.notReady?'var(--re)':'var(--gr)')+'">'+rs.notReady+' need attention</b>'+(rs.noCoords?' · '+rs.noCoords+' without coordinates':'')+(rs.noPhotos?' · '+rs.noPhotos+' without photos':'')+'</div>':'';})()
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn bp" onclick="openRoutes()">🧭 Open Pending Routes by Lineman</button>'
@@ -2252,15 +2373,15 @@ function generateDailyReport(){
 
 // ═══ PHASE 1: BACKUP EXPORT / IMPORT ═══
 function exportBackup(){
-  const data={app:'HMWSSB Work Tracker',version:1,exportedAt:new Date().toISOString(),
-    works:works,warehouse:wh,stocklog:log,linemen:defaultLinemen,categories:defaultCats};
+  const data={app:'HMWSSB Work Tracker',version:2,exportedAt:new Date().toISOString(),
+    works:works,warehouse:wh,stocklog:log,bills:bills,linemen:defaultLinemen,categories:defaultCats};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='hmwssb-backup-'+todayStr()+'.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-  toast('💾 Backup downloaded: '+works.length+' works, '+wh.length+' materials.','var(--gr)');
+  toast('💾 Backup downloaded: '+works.length+' works, '+wh.length+' materials, '+bills.length+' bills.','var(--gr)');
 }
 function triggerImport(){ document.getElementById('backup-file').click(); }
 async function importBackupFile(e){
@@ -2275,15 +2396,21 @@ async function importBackupFile(e){
     toast('❌ Import failed: '+err.message,'var(--re)');
     return;
   }
-  const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+'\nWarehouse materials: '+parsed.counts.warehouse+'\nStock log entries: '+parsed.counts.stocklog
-    +'\n\nRecords not in the backup will be removed, including from the cloud. Export a backup first if unsure.';
+  const billsLine=(parsed.bills===null)
+    ?'\nBills: not in this backup — bills on this phone will be kept ('+bills.length+')'
+    :'\nBills: '+parsed.counts.bills+' (replaces bills on this phone)';
+  const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+'\nWarehouse materials: '+parsed.counts.warehouse+'\nStock log entries: '+parsed.counts.stocklog+billsLine
+    +'\n\nWorks/warehouse records not in the backup will be removed, including from the cloud. Export a backup first if unsure.';
   if(!confirm(msg)) return;
   const oldWorkIds=works.map(w=>String(w.id)), oldWhIds=wh.map(m=>String(m.id)), oldLogIds=log.map(l=>String(l.id));
   works=parsed.works; wh=parsed.warehouse; log=parsed.stocklog;
+  bills=applyBackupBills(bills,parsed.bills);
+  if(parsed.bills!==null) saveBills();
   if(parsed.linemen){ defaultLinemen=parsed.linemen; localStorage.setItem('h_linemen',JSON.stringify(defaultLinemen)); }
   if(parsed.categories){ defaultCats=parsed.categories; localStorage.setItem('h_cats',JSON.stringify(defaultCats)); }
   if(window.saveLocalSafe){ saveLocalSafe('h_w',works); saveLocalSafe('h_wh',wh); saveLocalSafe('h_log',log); }
   refreshCats(); nc();
+  if(document.getElementById('bills-ov')&&document.getElementById('bills-ov').classList.contains('on')) renderBills();
   if(cp==='home')rHome();
   if(cp==='fw'||cp==='sw')rW(cp);
   toast('📥 Backup loaded on this device. Syncing to cloud…','var(--fw)');
@@ -2299,6 +2426,590 @@ async function importBackupFile(e){
   }
   toast(syncOk?'✅ Backup imported and synced.':'⚠️ Backup imported on this device, but cloud sync had errors. Check internet and import again.',
         syncOk?'var(--gr)':'var(--or)');
+}
+
+
+// ═══ BILLS REGISTER ═══
+// BILLS-HELPERS-START
+// Pure helpers (no DOM). Matching rule: geo-tag first, then house + area
+// (bill area may match the work's area OR its colony, since bills sometimes
+// name the colony where the app stores it separately). Never by work name.
+function billText(v){ return String(v==null?'':v).trim(); }
+function normBillKey(v){ return billText(v).toLowerCase().replace(/[^a-z0-9]+/g,''); }
+function normBillText(v){ return billText(v).toLowerCase().replace(/\s+/g,' '); }
+function isValidBillDate(v){
+  const s=billText(v); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return false;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3];
+}
+function normalizeBillDate(v){
+  const s=billText(v); if(!s) return '';
+  if(isValidBillDate(s)) return s;
+  let m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/); // DD/MM/YYYY (Excel India)
+  if(m){ const out=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'); return isValidBillDate(out)?out:s; }
+  m=s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
+  if(m){ const out=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'); return isValidBillDate(out)?out:s; }
+  return s;
+}
+function parseBillAmount(v){
+  if(v==null||billText(v)==='') return null;
+  if(typeof v==='number') return v;
+  const s=billText(v).replace(/[₹,\s]/g,'').replace(/^rs\.?/i,'');
+  if(s==='') return null;
+  return Number(s);
+}
+function normalizeBillType(v){
+  const k=normBillKey(v);
+  if(!k) return '';
+  if(['fresh','freshwater','fw','water','watersupply'].includes(k)) return 'Fresh Water';
+  if(['sewerage','sewer','sw','drainage'].includes(k)) return 'Sewerage';
+  return billText(v);
+}
+function normalizeBillStatus(v){
+  const s=billText(v); if(!s) return 'Draft';
+  const found=BILL_STATUSES.find(x=>normBillKey(x)===normBillKey(s));
+  return found||s;
+}
+function sanitizeBill(raw,opts){
+  opts=opts||{}; const r=(raw&&typeof raw==='object')?raw:{};
+  const now=opts.now||new Date().toISOString();
+  const genId=opts.idGen||(()=> 'bill-'+Date.now()+'-'+Math.floor(Math.random()*100000));
+  return {
+    id:(r.id==null||r.id==='')?genId():r.id,
+    inspectionId:billText(r.inspectionId), geotagNo:billText(r.geotagNo),
+    houseNo:billText(r.houseNo), area:billText(r.area), lineman:billText(r.lineman),
+    workNameBill:billText(r.workNameBill), type:normalizeBillType(r.type),
+    workDate:normalizeBillDate(r.workDate), billNo:billText(r.billNo),
+    billDate:normalizeBillDate(r.billDate),
+    costOfWork:parseBillAmount(r.costOfWork), amountClaimed:parseBillAmount(r.amountClaimed),
+    amountApproved:parseBillAmount(r.amountApproved), amountPaid:parseBillAmount(r.amountPaid),
+    paymentDate:normalizeBillDate(r.paymentDate), status:normalizeBillStatus(r.status),
+    billPhotoRef:billText(r.billPhotoRef), remarks:billText(r.remarks),
+    createdAt:billText(r.createdAt)||now, updatedAt:billText(r.updatedAt)||now
+  };
+}
+function validateBillInput(b){
+  const errs=[];
+  if(!billText(b.inspectionId)&&!billText(b.geotagNo)&&!billText(b.houseNo)&&!billText(b.billNo))
+    errs.push('Enter at least one of Inspection ID, Geo-tag No., House No. or Bill No.');
+  [['costOfWork','Cost of Work'],['amountClaimed','Amount Claimed'],['amountApproved','Amount Approved'],['amountPaid','Amount Paid']]
+    .forEach(([f,label])=>{ const v=b[f]; if(v!=null&&(!isFinite(v)||v<0)) errs.push(label+' must be a number of 0 or more.'); });
+  [['workDate','Work Date'],['billDate','Bill Date'],['paymentDate','Payment Date']]
+    .forEach(([f,label])=>{ if(billText(b[f])&&!isValidBillDate(b[f])) errs.push(label+' is not a valid date.'); });
+  if(b.type&&!['Fresh Water','Sewerage'].includes(b.type)) errs.push('Type must be Fresh Water or Sewerage.');
+  if(b.status&&!BILL_STATUSES.includes(b.status)) errs.push('Status "'+b.status+'" is not recognised.');
+  return errs;
+}
+function billAreaMatchesWork(bill,work){
+  const ba=normBillKey(bill&&bill.area); if(!ba||!work) return false;
+  return ba===normBillKey(work.area)||ba===normBillKey(work.colony);
+}
+function billMatchesWorkByHouseArea(bill,work){
+  const bh=normBillKey(bill&&bill.houseNo);
+  return !!bh&&bh===normBillKey(work&&work.house)&&billAreaMatchesWork(bill,work);
+}
+function matchBillToWorks(bill,worksList){
+  const list=Array.isArray(worksList)?worksList:[];
+  const gt=normBillKey(bill&&bill.geotagNo);
+  let kind='none', matched=[];
+  if(gt) matched=list.filter(w=>normBillKey(w&&w.govtag)===gt);
+  if(matched.length) kind='geotag';
+  else{
+    matched=list.filter(w=>billMatchesWorkByHouseArea(bill,w));
+    if(matched.length) kind='house-area';
+  }
+  matched=matched.slice().sort((a,b)=>{
+    const ad=a.status==='Geotag Done'?0:1, bd=b.status==='Geotag Done'?0:1;
+    if(ad!==bd) return ad-bd;
+    return String(b.date||'').localeCompare(String(a.date||''));
+  });
+  let label;
+  if(kind==='none') label='Not in tracker';
+  else if(matched.length>1) label='Multiple matches — check';
+  else if(matched[0].status!=='Geotag Done') label='Matched — work not Geotag Done yet';
+  else label=(kind==='geotag')?'Matched (geo-tag)':'Matched (house + area)';
+  return {kind:kind,works:matched,label:label,
+          multiple:matched.length>1,
+          notDone:matched.length===1&&matched[0].status!=='Geotag Done'};
+}
+function duplicateGeotagBillIds(billsList){
+  const counts={};
+  (billsList||[]).forEach(b=>{ const k=normBillKey(b&&b.geotagNo); if(k) counts[k]=(counts[k]||0)+1; });
+  const ids=new Set();
+  (billsList||[]).forEach(b=>{ const k=normBillKey(b&&b.geotagNo); if(k&&counts[k]>1) ids.add(String(b.id)); });
+  return ids;
+}
+function isBillUnpaid(b){
+  const claimed=Number(b&&b.amountClaimed)||0, paid=Number(b&&b.amountPaid)||0;
+  return claimed>paid||(b&&b.status)!=='Paid';
+}
+function billSearchText(b,matchLabel){
+  const amt=v=>(v==null||!isFinite(v))?'':String(v);
+  return [b.inspectionId,b.geotagNo,b.houseNo,b.area,b.lineman,b.workNameBill,b.type,
+    b.workDate,b.billNo,b.billDate,amt(b.costOfWork),amt(b.amountClaimed),
+    amt(b.amountApproved),amt(b.amountPaid),b.paymentDate,b.status,
+    b.billPhotoRef,b.remarks,matchLabel||''].join(' ').toLowerCase();
+}
+function billMatchesSearch(b,query,matchLabel){
+  const q=normBillText(query); if(!q) return true;
+  const hay=billSearchText(b,matchLabel), hayKey=normBillKey(hay);
+  return q.split(' ').every(word=>{
+    if(hay.includes(word)) return true;
+    const wk=normBillKey(word);
+    return !!wk&&hayKey.includes(wk);
+  });
+}
+function filterBills(billsList,worksList,filters){
+  const f=filters||{};
+  const dupIds=duplicateGeotagBillIds(billsList);
+  return (billsList||[]).filter(b=>{
+    const m=matchBillToWorks(b,worksList);
+    if(f.search&&!billMatchesSearch(b,f.search,m.label)) return false;
+    if(f.status&&b.status!==f.status) return false;
+    if(f.type&&b.type!==f.type) return false;
+    if(f.area&&normBillKey(b.area)!==normBillKey(f.area)) return false;
+    if(f.dateFrom&&(!b.billDate||b.billDate<f.dateFrom)) return false;
+    if(f.dateTo&&(!b.billDate||b.billDate>f.dateTo)) return false;
+    if(f.unpaidOnly&&!isBillUnpaid(b)) return false;
+    if(f.match){
+      if(f.match==='matched'&&m.kind==='none') return false;
+      else if(f.match==='geotag'&&m.kind!=='geotag') return false;
+      else if(f.match==='house-area'&&m.kind!=='house-area') return false;
+      else if(f.match==='multiple'&&!m.multiple) return false;
+      else if(f.match==='not-done'&&!m.notDone) return false;
+      else if(f.match==='none'&&m.kind!=='none') return false;
+      else if(f.match==='duplicate'&&!dupIds.has(String(b.id))) return false;
+    }
+    return true;
+  });
+}
+function sortBills(billsList){
+  return (billsList||[]).slice().sort((a,b)=>{
+    const da=a.billDate||a.workDate||'', db=b.billDate||b.workDate||'';
+    if(da&&db&&da!==db) return db.localeCompare(da);
+    if(da&&!db) return -1;
+    if(!da&&db) return 1;
+    return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));
+  });
+}
+function billTotals(billsList){
+  const t={count:0,costOfWork:0,amountClaimed:0,amountApproved:0,amountPaid:0,balance:0};
+  (billsList||[]).forEach(b=>{
+    t.count++;
+    ['costOfWork','amountClaimed','amountApproved','amountPaid'].forEach(f=>{
+      const v=Number(b[f]); if(isFinite(v)) t[f]+=v;
+    });
+  });
+  t.balance=t.amountClaimed-t.amountPaid;
+  return t;
+}
+function workCoveredByAnyBill(work,billsList){
+  const gt=normBillKey(work&&work.govtag);
+  return (billsList||[]).some(b=>
+    (gt&&normBillKey(b.geotagNo)===gt)||billMatchesWorkByHouseArea(b,work));
+}
+function missingGeotagDoneWorks(worksList,billsList){
+  return (worksList||[]).filter(w=>w&&w.status==='Geotag Done'&&!workCoveredByAnyBill(w,billsList))
+    .slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+}
+function findBillDuplicateWarnings(candidate,billsList,excludeId){
+  const warnings=[]; const gt=normBillKey(candidate.geotagNo);
+  (billsList||[]).forEach(b=>{
+    if(excludeId!=null&&String(b.id)===String(excludeId)) return;
+    if(gt&&normBillKey(b.geotagNo)===gt)
+      warnings.push('Geo-tag No. "'+candidate.geotagNo+'" is already in the register (Bill No. '+(b.billNo||'—')+').');
+    else if(normBillKey(candidate.houseNo)&&normBillKey(candidate.houseNo)===normBillKey(b.houseNo)
+        &&normBillKey(candidate.area)&&normBillKey(candidate.area)===normBillKey(b.area)
+        &&normBillKey(candidate.billNo)&&normBillKey(candidate.billNo)===normBillKey(b.billNo))
+      warnings.push('Same House No. + Area + Bill No. already exists in the register.');
+  });
+  return warnings;
+}
+function billDuplicateKey(b){
+  const parts=[normBillKey(b.geotagNo),normBillKey(b.billNo),normBillKey(b.houseNo)];
+  if(parts.some(Boolean)) return parts.join('|');
+  return 'inspection|'+normBillKey(b.inspectionId);
+}
+function csvEscapeBill(v){
+  const s=(v==null?'':String(v));
+  return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+function billCsvRow(b,matchLabel){
+  const amt=v=>(v==null||!isFinite(v))?'':String(v);
+  return [b.inspectionId,b.geotagNo,b.houseNo,b.area,b.lineman,b.workNameBill,
+    b.type==='Fresh Water'?'Fresh':(b.type||''),b.workDate,b.billNo,b.billDate,
+    amt(b.costOfWork),amt(b.amountClaimed),amt(b.amountApproved),amt(b.amountPaid),
+    b.paymentDate,b.status,b.billPhotoRef,b.remarks,matchLabel||''];
+}
+function billsToCsv(billsList,worksList){
+  const lines=[BILL_HEADERS.concat(['Match Status']).map(csvEscapeBill).join(',')];
+  sortBills(billsList).forEach(b=>{
+    lines.push(billCsvRow(b,matchBillToWorks(b,worksList).label).map(csvEscapeBill).join(','));
+  });
+  return '\uFEFF'+lines.join('\r\n')+'\r\n';
+}
+function billTemplateCsv(){
+  return '\uFEFF'+BILL_HEADERS.map(csvEscapeBill).join(',')+'\r\n';
+}
+function parseCsvText(text){
+  const s=String(text==null?'':text).replace(/^\uFEFF/,'');
+  const rows=[]; let row=[], field='', inQuotes=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(inQuotes){
+      if(c==='"'){ if(s[i+1]==='"'){ field+='"'; i++; } else inQuotes=false; }
+      else field+=c;
+    }else if(c==='"'&&field===''){ inQuotes=true; }
+    else if(c===','){ row.push(field); field=''; }
+    else if(c==='\r'){ if(s[i+1]==='\n') i++; row.push(field); field=''; rows.push(row); row=[]; }
+    else if(c==='\n'){ row.push(field); field=''; rows.push(row); row=[]; }
+    else field+=c;
+  }
+  if(inQuotes) throw new Error('CSV has an unclosed quote. Check the file and try again.');
+  if(field!==''||row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+const BILL_HEADER_MAP={
+  inspectionid:'inspectionId',inspection:'inspectionId',inspectionno:'inspectionId',inspectionnumber:'inspectionId',
+  geotagno:'geotagNo',geotag:'geotagNo',geotagnumber:'geotagNo',govtag:'geotagNo',geotagid:'geotagNo',
+  houseno:'houseNo',house:'houseNo',housenumber:'houseNo',hno:'houseNo',
+  area:'area',zone:'area',areazone:'area',
+  lineman:'lineman',linemanref:'lineman',linemanreference:'lineman',
+  worknameasinbill:'workNameBill',workname:'workNameBill',billworkname:'workNameBill',name:'workNameBill',work:'workNameBill',
+  type:'type',worktype:'type',typefreshsewerage:'type',freshsewerage:'type',
+  workdate:'workDate',dateofwork:'workDate',
+  billno:'billNo',billnumber:'billNo',
+  billdate:'billDate',dateofbill:'billDate',
+  costofworkrs:'costOfWork',costofwork:'costOfWork',cost:'costOfWork',workcost:'costOfWork',
+  amountclaimedrs:'amountClaimed',amountclaimed:'amountClaimed',claimed:'amountClaimed',claimedamount:'amountClaimed',
+  amountapprovedrs:'amountApproved',amountapproved:'amountApproved',approved:'amountApproved',approvedamount:'amountApproved',
+  amountpaidrs:'amountPaid',amountpaid:'amountPaid',paid:'amountPaid',paidamount:'amountPaid',
+  paymentdate:'paymentDate',paiddate:'paymentDate',dateofpayment:'paymentDate',
+  status:'status',billstatus:'status',
+  billphotofile:'billPhotoRef',billphoto:'billPhotoRef',photofile:'billPhotoRef',photoref:'billPhotoRef',file:'billPhotoRef',filename:'billPhotoRef',
+  remarks:'remarks',remark:'remarks',notes:'remarks',note:'remarks'
+  // 'matchstatus' intentionally unmapped: computed, ignored on import.
+};
+function planBillsImport(csvText,existingBills,opts){
+  opts=opts||{};
+  const rows=parseCsvText(csvText);
+  const headerIdx=rows.findIndex(r=>r.some(c=>billText(c)));
+  if(headerIdx<0) throw new Error('CSV file is empty.');
+  const fields=rows[headerIdx].map(h=>BILL_HEADER_MAP[normBillKey(h)]||null);
+  if(!fields.some(Boolean)) throw new Error('No recognised bill columns found. Use the CSV Template headers.');
+  const seen=new Set((existingBills||[]).map(billDuplicateKey));
+  const added=[], skipped=[], errors=[]; let totalRows=0;
+  for(let i=headerIdx+1;i<rows.length;i++){
+    const cells=rows[i];
+    if(!cells.some(c=>billText(c))) continue;
+    totalRows++;
+    const raw={};
+    fields.forEach((f,idx)=>{ if(f&&raw[f]==null) raw[f]=cells[idx]==null?'':cells[idx]; });
+    const bill=sanitizeBill(raw,{now:opts.now,idGen:opts.idGen});
+    const errs=validateBillInput(bill);
+    if(errs.length){ errors.push({row:i+1,message:errs.join(' ')}); continue; }
+    const key=billDuplicateKey(bill);
+    if(seen.has(key)){ skipped.push({row:i+1,reason:'Duplicate (same geo-tag + bill no. + house no.)'}); continue; }
+    seen.add(key); added.push(bill);
+  }
+  return {added:added,skipped:skipped,errors:errors,totalRows:totalRows};
+}
+function parseBackupBills(data){
+  if(!data||!Object.prototype.hasOwnProperty.call(data,'bills')||data.bills==null) return null;
+  if(!Array.isArray(data.bills)) throw new Error('Backup bills list is invalid.');
+  return data.bills.map((raw,i)=>{
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)) throw new Error('A bill record in the backup is invalid.');
+    const bill=sanitizeBill(raw,{idGen:()=>'bill-backup-'+(i+1)});
+    const errs=validateBillInput(bill);
+    if(errs.length) throw new Error('A bill record in the backup is invalid: '+errs.join(' '));
+    return bill;
+  });
+}
+function applyBackupBills(currentBills,parsedBills){
+  return parsedBills===null?currentBills:parsedBills;
+}
+// BILLS-HELPERS-END
+
+let billViewCache=[], billMissingCache=[], billDupIds=new Set(), editingBillId=null, pendingBillImport=null;
+function saveBills(showToast){
+  try{
+    localStorage.setItem(BILLS_KEY,JSON.stringify(bills));
+    return true;
+  }catch(e){
+    toast('⚠️ Bills could not be saved on this phone (storage full?). Export CSV/Backup now so you do not lose them.','var(--re)');
+    return false;
+  }
+}
+function fmtBillMoney(v){
+  if(v==null||!isFinite(v)) return '—';
+  return '₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:2});
+}
+function fmtBillDate(v){
+  if(!isValidBillDate(v)) return billText(v)||'—';
+  return new Date(v+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+}
+function billStatusChip(status){
+  const cls={'Paid':'pg','Approved':'pb','Partially Paid':'po','Submitted':'pb','Draft':'pgr','Rejected':'pr','On Hold':'po'}[status]||'pgr';
+  return '<span class="pill '+cls+'">'+escH(status||'Draft')+'</span>';
+}
+function billMatchChip(match,isDup){
+  let cls='pgr';
+  if(match.kind!=='none'&&!match.multiple&&!match.notDone) cls='pg';
+  else if(match.kind==='none') cls='pr';
+  else cls='po';
+  let h='<span class="pill '+cls+'">'+escH(match.label)+'</span>';
+  if(isDup) h+=' <span class="pill pr">⚠️ Duplicate geo-tag in bills</span>';
+  return h;
+}
+function readBillFilters(){
+  const g=id=>{ const el=document.getElementById(id); return el?el.value:''; };
+  const unpaid=document.getElementById('bill-f-unpaid');
+  return {search:g('bill-search'),status:g('bill-f-status'),type:g('bill-f-type'),
+    area:g('bill-f-area'),match:g('bill-f-match'),dateFrom:g('bill-f-from'),
+    dateTo:g('bill-f-to'),unpaidOnly:!!(unpaid&&unpaid.checked)};
+}
+function clearBillFilters(){
+  ['bill-search','bill-f-status','bill-f-type','bill-f-area','bill-f-match','bill-f-from','bill-f-to']
+    .forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  const unpaid=document.getElementById('bill-f-unpaid'); if(unpaid) unpaid.checked=false;
+  renderBills();
+}
+function openBills(){
+  renderBills();
+  document.getElementById('bills-ov').classList.add('on');
+}
+function closeBillsOv(e){
+  if(e&&e.target&&e.target.id!=='bills-ov') return;
+  document.getElementById('bills-ov').classList.remove('on');
+}
+function renderBills(){
+  const listEl=document.getElementById('bills-list'); if(!listEl) return;
+  // Area filter options from data (keep current selection).
+  const areaSel=document.getElementById('bill-f-area');
+  if(areaSel){
+    const cur=areaSel.value;
+    const areas=[...new Set(bills.map(b=>b.area).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    if(cur&&!areas.some(a=>normBillKey(a)===normBillKey(cur))) areas.push(cur);
+    areaSel.innerHTML='<option value="">All areas</option>'+areas.map(a=>
+      '<option value="'+escH(a)+'"'+(a===cur?' selected':'')+'>'+escH(a)+'</option>').join('');
+  }
+  const filters=readBillFilters();
+  billViewCache=sortBills(filterBills(bills,works,filters));
+  billDupIds=duplicateGeotagBillIds(bills);
+  const t=billTotals(billViewCache);
+  document.getElementById('bill-totals').innerHTML=
+    [['Bills shown',String(t.count)],['Cost of Work',fmtBillMoney(t.costOfWork)],
+     ['Claimed',fmtBillMoney(t.amountClaimed)],['Approved',fmtBillMoney(t.amountApproved)],
+     ['Paid',fmtBillMoney(t.amountPaid)],['Balance (Claimed − Paid)',fmtBillMoney(t.balance)]]
+    .map(([l,v])=>'<div class="bill-total"><div class="bt-l">'+escH(l)+'</div><div class="bt-v">'+escH(v)+'</div></div>').join('');
+  billMissingCache=missingGeotagDoneWorks(works,bills);
+  document.getElementById('bill-missing').innerHTML=
+    '<div class="bill-missing"><h3>⚠️ Geotag Done works not in any bill: '+billMissingCache.length+'</h3>'
+    +'<div class="bm-sub">These completed works have no bill entry matching by geo-tag number or house number + area. Check they are not missing from your bills.</div>'
+    +(billMissingCache.length
+      ? '<div class="bill-missing-list">'+billMissingCache.map((w,i)=>
+          '<div class="bill-missing-row"><div class="bill-missing-main">'
+          +'<div style="font-weight:600">'+escH(w.name||'Untitled work')+'</div>'
+          +'<div class="bill-meta">'+escH(w.type||'')+(w.house?' · #'+escH(w.house):'')+(w.colony?' · '+escH(w.colony):'')
+          +(w.area?' · '+escH(w.area):'')+(w.govtag?' · Geo-tag: '+escH(w.govtag):' · No geo-tag no.')
+          +' · '+escH(fmtBillDate(w.date))+(w.lineman?' · 👷 '+escH(w.lineman):'')+'</div></div>'
+          +'<button class="btn bp" onclick="addBillFromWork('+i+')">➕ Add bill entry</button></div>').join('')+'</div>'
+      : '<div style="font-size:13px;color:var(--gr);font-weight:600">✅ Every Geotag Done work is covered by a bill entry.</div>')
+    +'</div>';
+  if(!bills.length){
+    listEl.innerHTML='<div class="emp"><div class="ei">🧾</div><div class="et">No bills yet</div>'
+      +'<div style="font-size:13px;line-height:1.6">Tap <b>Add Bill</b> to enter your first bill, or <b>Import CSV</b> to load past bills from Excel (save the Excel file as CSV first).<br>'
+      +'Matching is by geo-tag number, then house number + area — the bill work name can be different.</div></div>';
+    return;
+  }
+  if(!billViewCache.length){
+    listEl.innerHTML='<div class="emp"><div class="ei">🔎</div><div class="et">No bills match your search/filters</div>'
+      +'<div style="font-size:13px">Try a shorter search, or tap Clear filters.</div></div>';
+    return;
+  }
+  listEl.innerHTML=billViewCache.map((b,i)=>billCardHtml(b,i)).join('');
+}
+function billCardHtml(b,i){
+  const match=matchBillToWorks(b,works);
+  const isDup=billDupIds.has(String(b.id));
+  const title=b.workNameBill||(b.billNo?'Bill No. '+b.billNo:'')||(b.houseNo?'House #'+b.houseNo:'Bill entry');
+  const meta=[
+    b.geotagNo?'Geo-tag: '+b.geotagNo:'No geo-tag no.',
+    b.houseNo?'#'+b.houseNo:'',
+    b.area||'', b.lineman?'👷 '+b.lineman:'',
+    b.type||'', b.inspectionId?'Inspection: '+b.inspectionId:'',
+    b.billNo?'Bill No. '+b.billNo:'', b.billDate?'Bill date: '+fmtBillDate(b.billDate):'',
+    b.workDate?'Work date: '+fmtBillDate(b.workDate):''
+  ].filter(Boolean).join(' · ');
+  let h='<div class="bill-card"><div class="bill-card-head"><div style="flex:1;min-width:200px">'
+    +'<div class="bill-title">'+escH(title)+'</div><div class="bill-meta">'+escH(meta)+'</div>'
+    +'<div class="bill-chips">'+billStatusChip(b.status)+' '+billMatchChip(match,isDup)+'</div></div></div>'
+    +'<div class="bill-amounts">'
+    +[['Cost',b.costOfWork],['Claimed',b.amountClaimed],['Approved',b.amountApproved],['Paid',b.amountPaid],
+       ['Balance',(b.amountClaimed==null&&b.amountPaid==null)?null:(Number(b.amountClaimed)||0)-(Number(b.amountPaid)||0)]]
+      .map(([l,v])=>'<div class="bill-amt"><div class="ba-l">'+escH(l)+'</div><div class="ba-v">'+escH(fmtBillMoney(v))+'</div></div>').join('')
+    +'</div>'
+    +'<div class="bill-card-actions">'
+    +'<button class="btn bg" onclick="toggleBillDetail('+i+')">🔎 Details</button>'
+    +'<button class="btn bg" onclick="editBill('+i+')">✏️ Edit</button>'
+    +'<button class="btn bRe" onclick="deleteBill('+i+')">🗑 Delete</button></div>'
+    +'<div id="bill-detail-'+i+'" style="display:none">'+billDetailHtml(b,match)+'</div></div>';
+  return h;
+}
+function billDetailHtml(b,match){
+  const item=(l,v)=>'<div class="bill-detail-item"><div class="bd-l">'+escH(l)+'</div><div class="bd-v">'+escH(v||'—')+'</div></div>';
+  let matchHtml;
+  if(match.kind==='none'){
+    matchHtml='<b style="color:var(--re)">Not in tracker.</b> No work matches this geo-tag number, or house number + area. '
+      +'Check the geo-tag / house number / area spelling, or add the work in the tracker. (Work name is not used for matching.)';
+  }else{
+    matchHtml='<b>'+escH(match.label)+'</b> — matched by '+(match.kind==='geotag'?'geo-tag number':'house number + area')+':'
+      +match.works.map(w=>'<div>• '+escH(w.name||'Untitled work')+' — '+escH(w.status||'')
+        +' · '+escH(fmtBillDate(w.date))+(w.house?' · #'+escH(w.house):'')
+        +(w.colony?' · '+escH(w.colony):'')+(w.area?' · '+escH(w.area):'')
+        +(w.govtag?' · Geo-tag: '+escH(w.govtag):'')+'</div>').join('')
+      +(match.multiple?'<div style="color:var(--or);font-weight:600">More than one work matches — please check which one this bill belongs to.</div>':'')
+      +(match.notDone?'<div style="color:var(--or);font-weight:600">This work is not marked Geotag Done in the tracker yet.</div>':'');
+  }
+  return '<div class="bill-detail"><div class="bill-detail-grid">'
+    +item('Inspection ID',b.inspectionId)+item('Geo-tag No.',b.geotagNo)+item('House No.',b.houseNo)
+    +item('Area',b.area)+item('Lineman (ref)',b.lineman)+item('Type',b.type)
+    +item('Work Date',fmtBillDate(b.workDate))+item('Bill No.',b.billNo)+item('Bill Date',fmtBillDate(b.billDate))
+    +item('Cost of Work',fmtBillMoney(b.costOfWork))+item('Amount Claimed',fmtBillMoney(b.amountClaimed))
+    +item('Amount Approved',fmtBillMoney(b.amountApproved))+item('Amount Paid',fmtBillMoney(b.amountPaid))
+    +item('Payment Date',fmtBillDate(b.paymentDate))+item('Status',b.status)
+    +item('Bill Photo / File',b.billPhotoRef)+item('Remarks',b.remarks)
+    +'</div><div class="bill-match-box">'+matchHtml+'</div></div>';
+}
+function toggleBillDetail(i){
+  const el=document.getElementById('bill-detail-'+i); if(!el) return;
+  el.style.display=(el.style.display==='none')?'block':'none';
+}
+const BILL_FORM_FIELDS=['inspectionId','geotagNo','houseNo','billNo','workNameBill','area','lineman','type','status','workDate','billDate','costOfWork','amountClaimed','amountApproved','amountPaid','paymentDate','billPhotoRef','remarks'];
+function fillBillForm(values){
+  BILL_FORM_FIELDS.forEach(f=>{
+    const el=document.getElementById('bf-'+f); if(!el) return;
+    const v=values?values[f]:'';
+    el.value=(v==null?'':String(v));
+  });
+  if(!values||!values.status) document.getElementById('bf-status').value='Draft';
+}
+function openBillForm(){
+  editingBillId=null;
+  document.getElementById('bill-form-title').textContent='➕ Add Bill';
+  fillBillForm(null);
+  document.getElementById('bill-form-ov').classList.add('on');
+}
+function editBill(i){
+  const b=billViewCache[i]; if(!b) return;
+  editingBillId=b.id;
+  document.getElementById('bill-form-title').textContent='✏️ Edit Bill';
+  fillBillForm(b);
+  document.getElementById('bill-form-ov').classList.add('on');
+}
+function addBillFromWork(i){
+  const w=billMissingCache[i]; if(!w) return;
+  editingBillId=null;
+  document.getElementById('bill-form-title').textContent='➕ Add Bill Entry';
+  fillBillForm({
+    geotagNo:w.govtag||'', houseNo:w.house||'', area:w.area||w.colony||'',
+    lineman:w.lineman||'',
+    type:w.type==='Freshwater'?'Fresh Water':(w.type==='Sewerage'?'Sewerage':''),
+    workDate:isValidBillDate(w.date)?w.date:'',
+    costOfWork:(Number(w.revenue)>0)?Number(w.revenue):'',
+    status:'Draft'
+  });
+  document.getElementById('bill-form-ov').classList.add('on');
+}
+function closeBillFormOv(e){
+  if(e&&e.target&&e.target.id!=='bill-form-ov') return;
+  document.getElementById('bill-form-ov').classList.remove('on');
+}
+function saveBillForm(){
+  const raw={};
+  BILL_FORM_FIELDS.forEach(f=>{ const el=document.getElementById('bf-'+f); raw[f]=el?el.value:''; });
+  const existing=(editingBillId==null)?null:bills.find(b=>String(b.id)===String(editingBillId));
+  const now=new Date().toISOString();
+  const candidate=sanitizeBill(Object.assign({},raw,{
+    id:existing?existing.id:undefined,
+    createdAt:existing?existing.createdAt:now, updatedAt:now
+  }));
+  const errs=validateBillInput(candidate);
+  if(errs.length){ toast('❌ '+errs[0],'var(--re)'); return; }
+  const warnings=findBillDuplicateWarnings(candidate,bills,existing?existing.id:null);
+  if(warnings.length&&!confirm('⚠️ Possible duplicate:\n\n'+warnings.join('\n')+'\n\nSave anyway?')) return;
+  if(existing){
+    const idx=bills.findIndex(b=>String(b.id)===String(existing.id));
+    if(idx>=0) bills[idx]=candidate; else bills.unshift(candidate);
+  }else bills.unshift(candidate);
+  const saved=saveBills();
+  closeBillFormOv();
+  renderBills();
+  if(saved) toast(existing?'✅ Bill updated.':'✅ Bill added to register.','var(--gr)');
+}
+function deleteBill(i){
+  const b=billViewCache[i]; if(!b) return;
+  const label=b.workNameBill||b.billNo||b.geotagNo||b.houseNo||'this bill';
+  if(!confirm('Delete bill entry "'+label+'" from the register?\n\nThis does not change any work in the tracker.')) return;
+  bills=bills.filter(x=>String(x.id)!==String(b.id));
+  const saved=saveBills();
+  renderBills();
+  if(saved) toast('🗑 Bill entry deleted.','var(--or)');
+}
+function downloadBillTextFile(filename,text){
+  const blob=new Blob([text],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=filename; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function exportBillsCsv(){
+  downloadBillTextFile('hmwssb-bills-register-'+todayStr()+'.csv',billsToCsv(bills,works));
+  toast('📥 Bills CSV downloaded ('+bills.length+' bills). Opens in Excel.','var(--gr)');
+}
+function downloadBillTemplate(){
+  downloadBillTextFile('hmwssb-bills-template.csv',billTemplateCsv());
+  toast('🧾 Template downloaded. Fill it in Excel, save as CSV, then Import CSV.','var(--gr)');
+}
+async function importBillsCsvFile(e){
+  const file=e.target.files&&e.target.files[0];
+  e.target.value='';
+  if(!file) return;
+  let plan;
+  try{
+    plan=planBillsImport(await file.text(),bills);
+  }catch(err){
+    toast('❌ Import failed: '+err.message,'var(--re)');
+    return;
+  }
+  pendingBillImport=plan;
+  const box=document.getElementById('bill-import-preview');
+  const errLines=plan.errors.slice(0,10).map(x=>'Row '+x.row+': '+x.message);
+  const skipLines=plan.skipped.slice(0,10).map(x=>'Row '+x.row+': '+x.reason);
+  box.innerHTML='<b>Import preview:</b> '+plan.totalRows+' data rows — '
+    +'<b style="color:var(--gr)">'+plan.added.length+' new</b>, '
+    +plan.skipped.length+' duplicates skipped, '+plan.errors.length+' errors.'
+    +(errLines.length?'<div style="margin-top:6px;color:var(--re)">'+errLines.map(escH).join('<br>')+(plan.errors.length>10?'<br>…and '+(plan.errors.length-10)+' more errors':'')+'</div>':'')
+    +(skipLines.length?'<div style="margin-top:6px;color:var(--or)">'+skipLines.map(escH).join('<br>')+(plan.skipped.length>10?'<br>…and '+(plan.skipped.length-10)+' more skipped':'')+'</div>':'')
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+    +'<button class="btn bp" onclick="confirmBillsImport()" '+(plan.added.length?'':'disabled style="opacity:.5"')+'>✅ Import '+plan.added.length+' bills</button>'
+    +'<button class="btn bg" onclick="cancelBillsImport()">Cancel</button></div>';
+  box.style.display='block';
+}
+function confirmBillsImport(){
+  if(!pendingBillImport) return;
+  const plan=pendingBillImport; pendingBillImport=null;
+  bills=plan.added.concat(bills);
+  const saved=saveBills();
+  const box=document.getElementById('bill-import-preview');
+  box.style.display='none'; box.innerHTML='';
+  renderBills();
+  if(saved) toast('📤 Imported '+plan.added.length+' bills · '+plan.skipped.length+' duplicates skipped · '+plan.errors.length+' errors.','var(--gr)');
+}
+function cancelBillsImport(){
+  pendingBillImport=null;
+  const box=document.getElementById('bill-import-preview');
+  box.style.display='none'; box.innerHTML='';
+  toast('Import cancelled. No bills were added.','var(--or)');
 }
 
 // ═══ TOAST ═══
