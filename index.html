@@ -671,9 +671,9 @@ tbody tr:hover .ra{opacity:1}
 <label>Photo type
 <select class="fs2" id="phlabel" style="width:auto;padding:7px 28px 7px 10px"><option>Before</option><option>During</option><option>After</option></select></label>
 <label><input type="checkbox" id="phstamp" style="width:17px;height:17px"> Stamp date + coordinates on photo</label>
-<span style="font-size:11.5px;color:var(--t3)">Original JPG photos with GPS auto-fill the location above (and the stamp uses it). WhatsApp photos usually lose GPS — then use Paste location / Auto GPS / map pin. Clearer photos use more storage — keep to the needed shots.</span>
+<span style="font-size:11.5px;color:var(--t3)">Original JPG photos with GPS auto-fill the location above. Mapples (Mappls) photos sent on WhatsApp: the location stamp printed on the photo is read automatically — check the digits shown against the photo before saving. First stamp read needs internet to load the reader. Clearer photos use more storage — keep to the needed shots.</span>
 </div>
-<div class="pd" onclick="document.getElementById('phi').click()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:13px;color:var(--t3);margin-top:6px">Click to upload photos · JPG with GPS auto-fills location</div><input type="file" id="phi" multiple accept="image/*" style="display:none" onchange="hPh(event)"></div>
+<div class="pd" onclick="document.getElementById('phi').click()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:13px;color:var(--t3);margin-top:6px">Click to upload photos · JPG GPS / Mapples stamp auto-fills location</div><input type="file" id="phi" multiple accept="image/*" style="display:none" onchange="hPh(event)"></div>
 <div class="pp" id="ppp"></div>
 <div id="phmsg" style="display:none" class="gsb"></div>
 </div></div>
@@ -866,7 +866,7 @@ function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 // Old photos are plain base64 strings; new photos are {src,label,addedAt}. Normalize both.
 function normPhoto(p){
   if(!p) return null;
-  if(typeof p==='string') return {src:p,label:'',addedAt:null,gps:null,takenAt:null};
+  if(typeof p==='string') return {src:p,label:'',addedAt:null,gps:null,takenAt:null,mappls:null};
   if(typeof p==='object' && p.src){
     let gps=null;
     if(typeof p.gps==='string'){
@@ -874,7 +874,20 @@ function normPhoto(p){
       if(m && Math.abs(parseFloat(m[1]))<=90 && Math.abs(parseFloat(m[2]))<=180) gps=parseFloat(m[1]).toFixed(6)+', '+parseFloat(m[2]).toFixed(6);
     }
     const takenAt=(typeof p.takenAt==='string' && /^\d{4}-\d{2}-\d{2}/.test(p.takenAt))?p.takenAt:null;
-    return {src:p.src,label:p.label||'',addedAt:p.addedAt||null,gps:gps,takenAt:takenAt};
+    let mappls=null;
+    if(p.mappls && typeof p.mappls==='object'){
+      const mLat=Number(p.mappls.lat), mLng=Number(p.mappls.lng);
+      const mOk=isFinite(mLat)&&isFinite(mLng)&&mLat>=5&&mLat<=40&&mLng>=65&&mLng<=100;
+      mappls={lat:mOk?mLat:null,lng:mOk?mLng:null,
+        value:mOk?mLat.toFixed(6)+', '+mLng.toFixed(6):null,
+        address:typeof p.mappls.address==='string'?p.mappls.address.slice(0,300):'',
+        houseNo:typeof p.mappls.houseNo==='string'?p.mappls.houseNo.slice(0,40):'',
+        colony:typeof p.mappls.colony==='string'?p.mappls.colony.slice(0,120):'',
+        takenAt:(typeof p.mappls.takenAt==='string'&&/^\d{4}-\d{2}-\d{2}/.test(p.mappls.takenAt))?p.mappls.takenAt:null,
+        rawText:typeof p.mappls.rawText==='string'?p.mappls.rawText.slice(0,1000):''};
+      if(!mappls.value&&!mappls.address&&!mappls.houseNo) mappls=null;
+    }
+    return {src:p.src,label:p.label||'',addedAt:p.addedAt||null,gps:gps,takenAt:takenAt,mappls:mappls};
   }
   return null;
 }
@@ -1065,10 +1078,185 @@ function photoMetaHtml(p){
   const bits=[];
   if(ph.takenAt) bits.push('🕒 '+escH(fmtTakenAt(ph.takenAt)));
   if(ph.gps) bits.push('📍 <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(ph.gps)+'" target="_blank" onclick="event.stopPropagation()">'+escH(ph.gps)+'</a>');
+  if(ph.mappls){
+    const mp=[];
+    if(ph.mappls.value&&ph.mappls.value!==ph.gps) mp.push('🗺️ Mapples stamp: '+escH(ph.mappls.value));
+    else if(ph.mappls.value) mp.push('🗺️ Mapples stamp location');
+    if(ph.mappls.houseNo) mp.push('House '+escH(ph.mappls.houseNo));
+    if(ph.mappls.address) mp.push(escH(ph.mappls.address));
+    if(mp.length) bits.push(mp.join(' · '));
+  }
   if(bits.length) h+='<div class="ph-meta">'+bits.join('<br>')+'</div>';
   return h;
 }
 // PHOTOGPS-HELPERS-END
+
+// MAPPLS-HELPERS-START
+// Mapples (Mappls) stamp reader: workers' WhatsApp photos lose hidden GPS,
+// but the location stamp printed on the photo survives. OCR reads the top
+// banner in-browser (Tesseract.js, lazy-loaded from CDN only when a photo is
+// added). Parser is pure/testable; coordinates are never guessed — anything
+// unclear is reported so the user can check the digits against the photo.
+function mapplsCleanDigits(str){
+  return String(str||'').replace(/[Oo]/g,'0').replace(/[Il|]/g,'1');
+}
+function parseMapplesStamp(text){
+  const raw=String(text==null?'':text);
+  const out={detected:false,lat:null,lng:null,value:null,date:null,time:null,takenAt:null,
+             houseNo:'',address:'',colony:'',rawText:raw.trim().slice(0,1000),unclear:false,reason:''};
+  if(!raw.trim()){ out.reason='empty'; return out; }
+  out.detected=/mappl/i.test(raw);
+  const lines=raw.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  // Coordinates: decimal pair, tolerating OCR O/0, l/1 and comma decimals.
+  const coordRe=/([0-9Oo]{1,2})[.,]([0-9Oo]{4,7})\s*[,;]\s*([0-9Oo]{2,3})[.,]([0-9Oo]{4,7})/;
+  const coordReSpace=/([0-9Oo]{1,2})\.([0-9Oo]{4,7})\s+([0-9Oo]{2,3})\.([0-9Oo]{4,7})/;
+  const coordReCommaDec=/([0-9Oo]{1,2}),([0-9Oo]{4,7})[\s,;]+([0-9Oo]{2,3}),([0-9Oo]{4,7})/;
+  const cm=raw.match(coordRe)||raw.match(coordReSpace)||raw.match(coordReCommaDec);
+  if(cm){
+    const lat=parseFloat(mapplsCleanDigits(cm[1]+'.'+cm[2]));
+    const lng=parseFloat(mapplsCleanDigits(cm[3]+'.'+cm[4]));
+    if(isFinite(lat)&&isFinite(lng)&&lat>=5&&lat<=40&&lng>=65&&lng<=100){
+      out.lat=lat; out.lng=lng; out.value=lat.toFixed(6)+', '+lng.toFixed(6);
+      out.detected=true;
+    }else{
+      out.unclear=true; out.reason='implausible-coordinates';
+    }
+  }
+  // Date + time: DD-MM-YYYY (also / or .) or YYYY-MM-DD, optional HH:MM(:SS).
+  let dm=raw.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b/);
+  let y=null,mo=null,d=null;
+  if(dm){ d=+dm[1]; mo=+dm[2]; y=+dm[3]; }
+  else{
+    dm=raw.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+    if(dm){ y=+dm[1]; mo=+dm[2]; d=+dm[3]; }
+  }
+  if(y&&y>=2000&&y<=2100&&mo>=1&&mo<=12&&d>=1&&d<=31){
+    const chk=new Date(Date.UTC(y,mo-1,d));
+    if(chk.getUTCFullYear()===y&&chk.getUTCMonth()===mo-1&&chk.getUTCDate()===d){
+      const pad=n=>String(n).padStart(2,'0');
+      out.date=y+'-'+pad(mo)+'-'+pad(d);
+      const tm=raw.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b/);
+      if(tm){
+        out.time=pad(+tm[1])+':'+tm[2]+(tm[3]?':'+tm[3]:'');
+        out.takenAt=out.date+'T'+pad(+tm[1])+':'+tm[2]+':'+(tm[3]||'00');
+      }else{
+        out.takenAt=out.date;
+      }
+    }
+  }
+  // Address lines: drop the mappls.com line, coordinate line, date line and
+  // short OCR noise lines (few letters, no comma).
+  const addrLines=[];
+  for(const line of lines){
+    if(/mappl/i.test(line)) continue;
+    if(coordRe.test(line)||coordReSpace.test(line)||coordReCommaDec.test(line)) continue;
+    if(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\b/.test(line)&&/\d{1,2}:\d{2}/.test(line)) continue;
+    const letters=(line.match(/[A-Za-z]/g)||[]).length;
+    if(letters<4) continue;
+    if(line.indexOf(',')<0&&letters<10) continue;
+    const cleaned=line.replace(/^[^A-Za-z0-9#]+/,'').replace(/[\s|;:=_\[\]]+$/,'').trim();
+    if(cleaned) addrLines.push(cleaned);
+  }
+  out.address=addrLines.join(' ').replace(/\s+/g,' ').slice(0,300);
+  // House number like 8-49, 12-4-56, 8-49/2 — from address text only, so the
+  // date/coordinate digits can never be mistaken for it.
+  const hm=out.address.match(/\b(\d{1,3}(?:-\d{1,3}){1,3}(?:\/\d{1,3})?)\b/);
+  if(hm) out.houseNo=hm[1];
+  // Colony/area candidate: first address segment that is not the house number.
+  if(out.address){
+    const segs=out.address.split(',').map(x=>x.trim()).filter(Boolean);
+    for(const seg of segs){
+      const segClean=seg.replace(/\b\d{1,3}(?:-\d{1,3}){1,3}(?:\/\d{1,3})?\b/g,'').replace(/\s+/g,' ').trim();
+      if(segClean&&/[A-Za-z]{3,}/.test(segClean)&&!/hyderabad|telangana/i.test(segClean)){
+        out.colony=segClean.slice(0,120); break;
+      }
+    }
+  }
+  if(out.detected&&!out.value&&!out.unclear){ out.unclear=true; out.reason='no-coordinates'; }
+  if(!out.detected){ out.address=''; out.houseNo=''; out.colony=''; out.date=null; out.time=null; out.takenAt=null; }
+  return out;
+}
+function mapplesStampSummary(st){
+  if(!st) return '';
+  const bits=[];
+  if(st.value) bits.push(st.value);
+  if(st.date) bits.push(st.date.split('-').reverse().join('-')+(st.time?' '+st.time.slice(0,5):''));
+  if(st.houseNo) bits.push('House '+st.houseNo);
+  if(st.address) bits.push(st.address);
+  return bits.join(' · ');
+}
+// Lazy-load Tesseract.js from CDN only when a photo is added. First use needs
+// internet (script + language data, a few MB); the browser may cache it after.
+let _mapplsWorkerPromise=null;
+function loadMapplesWorker(){
+  if(_mapplsWorkerPromise) return _mapplsWorkerPromise;
+  _mapplsWorkerPromise=(async()=>{
+    if(!window.Tesseract){
+      await new Promise((resolve,reject)=>{
+        const sc=document.createElement('script');
+        sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        const timer=setTimeout(()=>reject(new Error('ocr-load-timeout')),25000);
+        sc.onload=()=>{clearTimeout(timer);resolve();};
+        sc.onerror=()=>{clearTimeout(timer);reject(new Error('ocr-load-failed'));};
+        document.head.appendChild(sc);
+      });
+    }
+    if(!window.Tesseract||!window.Tesseract.createWorker) throw new Error('ocr-unavailable');
+    const worker=await window.Tesseract.createWorker('eng');
+    try{ await worker.setParameters({tessedit_pageseg_mode:'4'}); }catch(e){ /* default PSM still works */ }
+    return worker;
+  })();
+  _mapplsWorkerPromise.catch(()=>{ _mapplsWorkerPromise=null; }); // allow retry when back online
+  return _mapplsWorkerPromise;
+}
+// Crop the stamp banner (top of photo, text block right of the mini-map),
+// upscale + grayscale/contrast, then OCR. One wider retry if no coordinates.
+async function ocrMapplesStamp(file){
+  const dataUrl=await new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=()=>resolve(r.result); r.onerror=reject;
+    r.readAsDataURL(file);
+  });
+  const img=await new Promise((resolve,reject)=>{
+    const im=new Image();
+    im.onload=()=>resolve(im); im.onerror=reject;
+    im.src=dataUrl;
+  });
+  const worker=await loadMapplesWorker();
+  async function runCrop(x0,x1,y1,psm){
+    const sx=Math.round(img.width*x0), sw=Math.round(img.width*(x1-x0));
+    const sh=Math.max(40,Math.round(img.height*y1));
+    const scale=Math.min(3,Math.max(1,Math.round(1200/Math.max(1,sw))));
+    const canvas=document.createElement('canvas');
+    canvas.width=sw*scale; canvas.height=sh*scale;
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(img,sx,0,sw,sh,0,0,canvas.width,canvas.height);
+    try{
+      const px=ctx.getImageData(0,0,canvas.width,canvas.height);
+      const d=px.data;
+      for(let i=0;i<d.length;i+=4){
+        let g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+        g=Math.max(0,Math.min(255,(g-128)*1.25+128)); // contrast stretch
+        d[i]=d[i+1]=d[i+2]=g;
+      }
+      ctx.putImageData(px,0,0);
+    }catch(e){ /* OCR the plain crop */ }
+    try{ await worker.setParameters({tessedit_pageseg_mode:psm}); }catch(e){ /* keep */ }
+    const result=await Promise.race([
+      worker.recognize(canvas.toDataURL('image/png')),
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error('ocr-timeout')),60000))
+    ]);
+    return parseMapplesStamp(result&&result.data?result.data.text:'');
+  }
+  let stamp=await runCrop(0.26,0.82,0.185,'4');
+  if(!stamp.value){
+    const retry=await runCrop(0.20,0.85,0.22,'6');
+    if(retry.value||(retry.detected&&!stamp.detected)) stamp=retry;
+  }
+  return stamp;
+}
+// MAPPLS-HELPERS-END
 // PHASE1-HELPERS-END
 function extractPasteGeo(){
   const box=document.getElementById('fgpaste');
@@ -1093,8 +1281,10 @@ function renderPhotoMsg(){
   el.className='gsb g'+(phNotice.kind==='e'?'e':phNotice.kind==='o'?'o':'f');
   let h=phNotice.lines.map(l=>'<div>'+escH(l)+'</div>').join('');
   const btns=[];
-  if(phNotice.conflictValue) btns.push('<button type="button" class="btn bp" style="font-size:12.5px" onclick="usePhotoLocation()">📍 Use photo location</button>');
+  if(phNotice.conflictValue) btns.push('<button type="button" class="btn bp" style="font-size:12.5px" onclick="usePhotoLocation()">📍 '+escH(phNotice.conflictLabel||'Use photo location')+'</button>');
   if(phNotice.dateValue) btns.push('<button type="button" class="btn bg" style="font-size:12.5px" onclick="usePhotoDate()">📅 Use photo date ('+escH(phNotice.dateValue)+')</button>');
+  if(phNotice.houseValue) btns.push('<button type="button" class="btn bg" style="font-size:12.5px" onclick="useMapplesHouse()">🏠 Use Mapples house no. '+escH(phNotice.houseValue)+'</button>');
+  if(phNotice.colonyValue) btns.push('<button type="button" class="btn bg" style="font-size:12.5px" onclick="useMapplesColony()">🏘️ Use Mapples colony: '+escH(phNotice.colonyValue)+'</button>');
   if(btns.length) h+='<div class="phmsg-btns">'+btns.join('')+'</div>';
   el.innerHTML=h;
 }
@@ -1105,8 +1295,9 @@ function usePhotoLocation(){
   setG(v);
   const fm=document.getElementById('fgm'); fm.value=v; fm.style.display='block';
   setGSB('o','📍 Location taken from photo: '+v);
-  phNotice.lines=['📍 Location taken from photo: '+v];
-  phNotice.conflictValue=null; phNotice.kind='o';
+  phNotice.lines=phNotice.lines.filter(l=>l.indexOf('location is different')<0);
+  phNotice.lines.push('📍 Location taken from photo: '+v);
+  phNotice.conflictValue=null; if(phNotice.kind==='e') phNotice.kind='f';
   renderPhotoMsg();
   toast('📍 Location set from photo: '+v,'var(--gr)');
 }
@@ -1119,6 +1310,26 @@ function usePhotoDate(){
   phNotice.dateValue=null;
   renderPhotoMsg();
   toast('📅 Work date set to '+v,'var(--gr)');
+}
+function useMapplesHouse(){
+  if(!phNotice||!phNotice.houseValue) return;
+  const v=phNotice.houseValue;
+  document.getElementById('fh').value=v;
+  phNotice.lines=phNotice.lines.filter(l=>l.indexOf('Mapples house no.')<0||l.indexOf('different')<0);
+  phNotice.lines.push('🏠 House no. taken from Mapples stamp: '+v);
+  phNotice.houseValue=null;
+  renderPhotoMsg();
+  toast('🏠 House no. set to '+v,'var(--gr)');
+}
+function useMapplesColony(){
+  if(!phNotice||!phNotice.colonyValue) return;
+  const v=phNotice.colonyValue;
+  document.getElementById('fco').value=v;
+  phNotice.lines=phNotice.lines.filter(l=>l.indexOf('Mapples colony')<0||l.indexOf('different')<0);
+  phNotice.lines.push('🏘️ Colony taken from Mapples stamp: '+v);
+  phNotice.colonyValue=null;
+  renderPhotoMsg();
+  toast('🏘️ Colony set to '+v,'var(--gr)');
 }
 
 
@@ -1884,7 +2095,7 @@ function delW(id){
 }
 function pickS(s){document.getElementById('fst').value=s;const m={'In Progress':'s-ip','Work Done':'s-wd','Geotag Pending':'s-gp','Geotag Done':'s-gd'};Object.values(m).forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('on');});const el=document.getElementById(m[s]);if(el)el.classList.add('on');}
 
-// ═══ PHOTOS: EXIF GPS/date first, then compression + optional stamp ═══
+// ═══ PHOTOS: EXIF GPS/date + Mapples stamp OCR first, then compression ═══
 function localIsoFromMs(ms){
   const d=new Date(ms);
   const pad=n=>String(n).padStart(2,'0');
@@ -1904,34 +2115,88 @@ async function hPh(e) {
   for(const f of files){
     let exif={gps:null,takenAt:null,takenDate:null,hasExif:false,format:'other'};
     try{ exif=parseExif(await f.arrayBuffer()); }catch(err){ /* keep nulls */ }
-    metas.push({file:f,exif:exif});
+    metas.push({file:f,exif:exif,mappls:null,mapplsError:null});
+  }
+
+  // 1b) Mapples stamp OCR — WhatsApp photos lose hidden GPS, but the stamp
+  // printed on the photo survives. Failures never block attaching the photo.
+  toast('Reading Mapples stamp on photo... (first time needs internet)', 'var(--fw)');
+  for(const m of metas){
+    try{ m.mappls=await ocrMapplesStamp(m.file); }
+    catch(err){ m.mapplsError=(err&&err.message)||'ocr-failed'; }
   }
 
   // 2) Location decision (before stamping, so an auto-filled location is stamped).
-  const lines=[]; let kind='o', conflictValue=null, dateValue=null;
-  const gpsList=metas.map(m=>m.exif.gps).filter(Boolean);
+  const lines=[]; let kind='o', conflictValue=null, conflictLabel=null, dateValue=null, houseValue=null, colonyValue=null;
+  const stamps=metas.map(m=>m.mappls).filter(Boolean);
+  const firstStamp=stamps.find(st=>st.value)||stamps.find(st=>st.detected)||null;
+  const exifGpsList=metas.map(m=>m.exif.gps).filter(Boolean);
+  const stampGpsList=stamps.filter(st=>st.value).map(st=>({lat:st.lat,lng:st.lng,value:st.value}));
+  const usingStamp=!exifGpsList.length&&stampGpsList.length>0;
+  const gpsList=usingStamp?stampGpsList:exifGpsList;
+  const srcName=usingStamp?'Mapples stamp':'photo';
   const geoDecision=decidePhotoGeo(document.getElementById('fg').value.trim(),gpsList);
+  if(firstStamp&&(firstStamp.value||firstStamp.address)){
+    lines.push('🗺️ Mapples stamp read: '+mapplesStampSummary(firstStamp)+' — please check the digits against the photo before saving.');
+  }
   if(geoDecision.action==='fill'){
     setG(geoDecision.value);
     const fm=document.getElementById('fgm'); fm.value=geoDecision.value; fm.style.display='block';
-    setGSB('o','📍 Location taken from photo: '+geoDecision.value);
-    lines.push('📍 Location taken from photo: '+geoDecision.value);
+    setGSB('o','📍 Location taken from '+srcName+': '+geoDecision.value);
+    lines.push('📍 Location taken from '+srcName+': '+geoDecision.value);
   }else if(geoDecision.action==='match'){
-    lines.push('📍 Photo location matches the work location ('+geoDecision.value+').');
+    lines.push('📍 '+(usingStamp?'Mapples stamp':'Photo')+' location matches the work location ('+geoDecision.value+').');
   }else if(geoDecision.action==='conflict'){
     kind='f'; conflictValue=geoDecision.value;
-    lines.push('⚠️ Photo location is different: '+geoDecision.value+' (about '+geoDecision.distanceMeters+' m from the current location). Current location is kept unless you tap “Use photo location”.'+(stamp?' The stamp on this photo uses the current location.':''));
+    conflictLabel=usingStamp?'Use Mapples location':'Use photo location';
+    lines.push('⚠️ '+(usingStamp?'Mapples stamp':'Photo')+' location is different: '+geoDecision.value+' (about '+geoDecision.distanceMeters+' m from the current location). Current location is kept unless you tap “'+conflictLabel+'”.'+(stamp?' The stamp on this photo uses the current location.':''));
   }else{
-    const nonJpeg=metas.some(m=>m.exif.format!=='jpeg');
     kind='e';
-    lines.push(nonJpeg
-      ? 'No GPS read from this photo — auto-fill works with original JPG photos (PNG/HEIC location is not read). Use Paste location / Auto GPS / map pin.'
-      : 'No GPS in this photo (WhatsApp photos usually lose location — use Paste location / Auto GPS / map pin).');
+    const ocrFailed=metas.some(m=>m.mapplsError);
+    const stampUnclear=stamps.some(st=>st.detected&&!st.value);
+    if(ocrFailed){
+      lines.push('⚠️ Mapples stamp reader could not load/run — it needs internet the first time. Photo is attached; location is not changed. Use Paste location / Auto GPS / map pin, or try again when online.');
+    }else if(stampUnclear){
+      lines.push('⚠️ Mapples stamp seen but coordinates were unclear — nothing was guessed. Read the coordinates from the photo and use Paste location / Manual, or retake a clearer photo.');
+    }else{
+      const nonJpeg=metas.some(m=>m.exif.format!=='jpeg');
+      lines.push(nonJpeg
+        ? 'No GPS or Mapples stamp read from this photo — auto-fill works with original JPG photos or Mapples-stamped photos. Use Paste location / Auto GPS / map pin.'
+        : 'No GPS in this photo and no Mapples stamp detected (WhatsApp photos usually lose hidden location). Use Paste location / Auto GPS / map pin.');
+    }
   }
-  if(geoDecision.farCount>0) lines.push('⚠️ '+geoDecision.farCount+' other photo(s) have GPS far from the first photo — check they are the same site.');
+  if(geoDecision.farCount>0) lines.push('⚠️ '+geoDecision.farCount+' other photo(s) have a location far from the first photo — check they are the same site.');
+  if(exifGpsList.length&&stampGpsList.length){
+    const apart=haversineMeters(exifGpsList[0].lat,exifGpsList[0].lng,stampGpsList[0].lat,stampGpsList[0].lng);
+    if(apart>100) lines.push('⚠️ Photo GPS and Mapples stamp differ by about '+Math.round(apart)+' m — photo GPS was used; check which is correct.');
+  }
+  // House no. / colony from stamp: fill only when empty, button otherwise.
+  const stampHouse=(stamps.find(st=>st.houseNo)||{}).houseNo||'';
+  const stampColony=(stamps.find(st=>st.colony)||{}).colony||'';
+  if(stampHouse){
+    const curHouse=document.getElementById('fh').value.trim();
+    if(!curHouse){
+      document.getElementById('fh').value=stampHouse;
+      lines.push('🏠 House no. taken from Mapples stamp: '+stampHouse);
+    }else if(curHouse!==stampHouse){
+      houseValue=stampHouse; if(kind==='o') kind='f';
+      lines.push('🏠 Mapples house no. '+stampHouse+' is different from the house no. shown ('+curHouse+'). Tap “Use Mapples house no.” if the stamp is correct.');
+    }
+  }
+  if(stampColony){
+    const curColony=document.getElementById('fco').value.trim();
+    if(!curColony){
+      document.getElementById('fco').value=stampColony;
+      lines.push('🏘️ Colony taken from Mapples stamp: '+stampColony);
+    }else if(curColony.toLowerCase()!==stampColony.toLowerCase()){
+      colonyValue=stampColony; if(kind==='o') kind='f';
+      lines.push('🏘️ Mapples colony “'+stampColony+'” is different from the colony shown. Tap “Use Mapples colony” if the stamp is correct.');
+    }
+  }
 
   // 3) Date decision from EXIF taken date (never silently overwrite).
-  const firstTaken=metas.map(m=>m.exif).find(x=>x.takenDate);
+  const firstTaken=metas.map(m=>m.exif).find(x=>x.takenDate)
+    || (firstStamp&&firstStamp.date?{takenDate:firstStamp.date}:null);
   if(firstTaken){
     const dateDecision=decidePhotoDate(document.getElementById('fdt').value,firstTaken.takenDate);
     if(dateDecision.action==='fill'){
@@ -1943,7 +2208,7 @@ async function hPh(e) {
       if(kind==='o') kind='f';
     }
   }
-  phNotice={kind:kind,lines:lines,conflictValue:conflictValue,dateValue:dateValue};
+  phNotice={kind:kind,lines:lines,conflictValue:conflictValue,conflictLabel:conflictLabel,dateValue:dateValue,houseValue:houseValue,colonyValue:colonyValue};
   renderPhotoMsg();
 
   // 4) Compress + stamp. Stamp uses the (possibly auto-filled) current location.
@@ -1990,7 +2255,13 @@ async function hPh(e) {
       }
       const photo={src:canvas.toDataURL('image/jpeg',0.72),label:label,addedAt:Date.now()};
       if(m.exif.gps) photo.gps=m.exif.gps.value;
-      const takenAt=m.exif.takenAt||(m.file.lastModified?localIsoFromMs(m.file.lastModified):null);
+      if(m.mappls&&(m.mappls.value||m.mappls.address||m.mappls.houseNo)){
+        photo.mappls={lat:m.mappls.lat,lng:m.mappls.lng,value:m.mappls.value,
+          address:m.mappls.address,houseNo:m.mappls.houseNo,colony:m.mappls.colony,
+          takenAt:m.mappls.takenAt,rawText:m.mappls.rawText};
+        if(!photo.gps&&m.mappls.value) photo.gps=m.mappls.value;
+      }
+      const takenAt=m.exif.takenAt||(m.mappls?m.mappls.takenAt:null)||(m.file.lastModified?localIsoFromMs(m.file.lastModified):null);
       if(takenAt) photo.takenAt=takenAt;
       tph.push(photo);
       attached++;
