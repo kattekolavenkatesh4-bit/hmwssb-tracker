@@ -571,9 +571,24 @@ tbody tr:hover .ra{opacity:1}
 <div class="page" id="page-mat">
 <div class="mtabs" id="mtabs"></div>
 <div class="srow" style="grid-template-columns:repeat(3,1fr)">
-<div class="sc c3"><div class="sl">Revenue</div><div class="sv" id="mr" style="color:var(--gr)">₹0</div><div class="ss" id="mp">All time</div></div>
-<div class="sc c5"><div class="sl">Material Cost</div><div class="sv" id="mc2" style="color:var(--re)">₹0</div><div class="ss">Total spent</div></div>
-<div class="sc c6"><div class="sl">Net Profit</div><div class="sv" id="mpr" style="color:var(--ye)">₹0</div><div class="ss">Revenue − Cost</div></div>
+<div class="sc c3"><div class="sl">Billed Amount</div><div class="sv" id="mr" style="color:var(--gr)">₹0</div><div class="ss" id="mp">All time · filled from bills</div></div>
+<div class="sc c5"><div class="sl">Material Cost</div><div class="sv" id="mc2" style="color:var(--re)">₹0</div><div class="ss">Materials spent</div></div>
+<div class="sc c4"><div class="sl">Labour Cost</div><div class="sv" id="mlab" style="color:var(--re)">₹0</div><div class="ss">Daily total split per work</div></div>
+<div class="sc c5"><div class="sl">Total Expenditure</div><div class="sv" id="mexp" style="color:var(--or)">₹0</div><div class="ss">Material + labour, all works</div></div>
+<div class="sc c6"><div class="sl">Net Profit</div><div class="sv" id="mpr" style="color:var(--ye)">₹0</div><div class="ss" id="mpr-sub">Billed works only</div></div>
+<div class="sc c2"><div class="sl">Bill Pending</div><div class="sv" id="mpend" style="color:var(--or)">0</div><div class="ss">Works with cost, no bill yet</div></div>
+</div>
+<div class="tw" style="margin-bottom:18px">
+<div style="padding:12px 16px;border-bottom:1px solid var(--bd);background:var(--s2);font-family:'Rajdhani',sans-serif;font-weight:700">👷 Daily Labour Cost</div>
+<div style="padding:12px 16px">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<input type="date" class="fn" id="lab-date" style="width:auto;flex:none">
+<input type="number" class="fn" id="lab-amt" placeholder="Total labour ₹ for the day" min="0" step="any" style="flex:1;min-width:170px">
+<button type="button" class="btn bp" onclick="saveLabourDayFromMat()">Save Labour</button>
+</div>
+<div style="font-size:11.5px;color:var(--t3);margin-top:6px">Enter one total per day — it splits equally among that day's works. Save 0 or blank to clear a day. Daily labour saves on this phone and in Export Backup; it does not sync to the cloud yet, so export backup regularly.</div>
+<div id="labour-list" style="margin-top:8px"></div>
+</div>
 </div>
 <div class="tw" style="margin-bottom:18px">
 <div style="padding:12px 16px;border-bottom:1px solid var(--bd);background:var(--s2);font-family:'Rajdhani',sans-serif;font-weight:700;display:flex;justify-content:space-between;align-items:center;">
@@ -664,8 +679,21 @@ tbody tr:hover .ra{opacity:1}
 </div>
 <input type="hidden" id="fst" value="In Progress">
 </div>
-<div class="fi"><label class="fl">Work Date</label><input type="date" class="fn" id="fdt"></div>
-<div class="fi"><label class="fl">Revenue (₹)</label><input type="number" class="fn" id="frv" placeholder="0"></div>
+<div class="fi"><label class="fl">Work Date</label><input type="date" class="fn" id="fdt" onchange="syncLabourField(true)"></div>
+<div class="fi"><label class="fl">Bill Amount (filled from bill) (₹)</label><input type="number" class="fn" id="frv" placeholder="Leave blank until bill comes" min="0" step="any"><div style="font-size:11.5px;color:var(--t3);margin-top:4px">Leave blank until the bill comes — do not guess. Billu fills this from the bill (each bill has 2–5 works).</div></div>
+<div class="fi s2"><label class="fl" id="flab-label">Labour cost for the day (total ₹)</label><input type="number" class="fn" id="flab" placeholder="Total labour paid that day, e.g. 3000" min="0" step="any" oninput="updateLabourHelp()"><div style="font-size:11.5px;color:var(--t3);margin-top:4px" id="flab-help">One total per day, split equally among that day's works.</div></div>
+<div class="sh">📦 Materials Used (warehouse stock deducts on save)</div>
+<div class="fi s2">
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<input type="text" class="fn" id="wmsearch" placeholder="🔎 Search material…" style="flex:1;min-width:130px" oninput="renderWmOptions()">
+<select class="fs2" id="wmsel" style="flex:2;min-width:170px"></select>
+<input type="number" class="fn" id="wmqty" placeholder="Qty" min="0" step="any" style="width:84px;flex:none">
+<button type="button" class="btn bp" style="font-size:13px" onclick="addWmLine()">+ Add</button>
+</div>
+<div id="wmlines" style="margin-top:8px"></div>
+<div id="wmtotal" style="margin-top:6px;font-size:13.5px;font-weight:700"></div>
+<div style="font-size:11.5px;color:var(--t3);margin-top:4px">Price is taken from the warehouse item when you add it. Editing quantities later adjusts stock by the difference only. If stock is short, you will be asked before saving.</div>
+</div>
 <div class="sh">📸 Photos</div>
 <div class="ph-controls">
 <label>Photo type
@@ -677,7 +705,7 @@ tbody tr:hover .ra{opacity:1}
 <div class="pp" id="ppp"></div>
 <div id="phmsg" style="display:none" class="gsb"></div>
 </div></div>
-<div class="mf"><button class="btn bg" onclick="closeWM()">Cancel</button><button class="btn bp" onclick="saveW()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Save Work</button></div>
+<div class="mf"><button class="btn bg" onclick="closeWM()">Cancel</button><button class="btn bp" id="saveWBtn" onclick="saveW()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Save Work</button></div>
 </div></div>
 
 <div class="ov" id="wi-ov" onclick="closeWIOv(event)">
@@ -838,13 +866,15 @@ tbody tr:hover .ra{opacity:1}
 </div>
 
 <input type="file" id="backup-file" accept=".json,application/json" style="display:none" onchange="importBackupFile(event)">
-<div class="toast" id="toast"><div class="td" id="tdot"></div><span id="tmsg"></span></div>
+<div class="toast" id="toast"><div class="td" id="tdot"></div><span id="tmsg"></span><button id="tundo" style="display:none;margin-left:10px;background:var(--gr);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer" onclick="runToastUndo()">↩ Undo</button></div>
 
 <script>
 // ═══ DATA ═══
 let works=JSON.parse(localStorage.getItem('h_w')||'[]');
 let wh=JSON.parse(localStorage.getItem('h_wh')||'[]');
 let log=JSON.parse(localStorage.getItem('h_log')||'[]');
+let labourDays={}; // { 'YYYY-MM-DD': totalLabourRs } — phone + backup only, no cloud table yet
+try{ labourDays=normLabourDays(JSON.parse(localStorage.getItem('h_labour')||'{}')); }catch(e){ labourDays={}; }
 let cp='home',curDP=null,eWId=null,eWhId=null,selWh=null,txnT='in',mmo='all';
 let vw={fw:'table',sw:'table'},srt={fw:{f:'date',d:-1},sw:{f:'date',d:-1}};
 let tph=[];
@@ -925,19 +955,24 @@ function parseLocationInput(input){
 function validateBackup(data){
   if(!data||typeof data!=='object'||Array.isArray(data)) throw new Error('This is not a valid backup file.');
   if(!Array.isArray(data.works)) throw new Error('Backup has no works list.');
-  const warehouse=data.warehouse==null?[]:data.warehouse;
-  const stocklog=data.stocklog==null?[]:data.stocklog;
-  if(!Array.isArray(warehouse)) throw new Error('Backup warehouse list is invalid.');
-  if(!Array.isArray(stocklog)) throw new Error('Backup stock log is invalid.');
+  const warehouse=data.warehouse==null?null:data.warehouse;
+  const stocklog=data.stocklog==null?null:data.stocklog;
+  if(warehouse!==null&&!Array.isArray(warehouse)) throw new Error('Backup warehouse list is invalid.');
+  if(stocklog!==null&&!Array.isArray(stocklog)) throw new Error('Backup stock log is invalid.');
   for(const w of data.works){ if(!w||typeof w!=='object'||w.id==null) throw new Error('A work record in the backup is invalid.'); }
-  for(const m of warehouse){ if(!m||typeof m!=='object'||m.id==null) throw new Error('A warehouse record in the backup is invalid.'); }
-  for(const l of stocklog){ if(!l||typeof l!=='object'||l.id==null) throw new Error('A stock-log record in the backup is invalid.'); }
+  for(const m of (warehouse||[])){ if(!m||typeof m!=='object'||m.id==null) throw new Error('A warehouse record in the backup is invalid.'); }
+  for(const l of (stocklog||[])){ if(!l||typeof l!=='object'||l.id==null) throw new Error('A stock-log record in the backup is invalid.'); }
   const parsedBills=parseBackupBills(data); // null = old backup without bills; keep current bills
+  let parsedLabour=null; // null = old backup without daily labour; keep current labour
+  if(data.labourDays!=null){
+    if(typeof data.labourDays!=='object'||Array.isArray(data.labourDays)) throw new Error('Backup daily labour data is invalid.');
+    parsedLabour=normLabourDays(data.labourDays);
+  }
   return {
-    works:data.works, warehouse:warehouse, stocklog:stocklog, bills:parsedBills,
+    works:data.works, warehouse:warehouse, stocklog:stocklog, bills:parsedBills, labourDays:parsedLabour,
     linemen:Array.isArray(data.linemen)?data.linemen.filter(x=>typeof x==='string'):null,
     categories:Array.isArray(data.categories)?data.categories.filter(x=>typeof x==='string'):null,
-    counts:{works:data.works.length,warehouse:warehouse.length,stocklog:stocklog.length,bills:parsedBills===null?null:parsedBills.length}
+    counts:{works:data.works.length,warehouse:warehouse===null?null:warehouse.length,stocklog:stocklog===null?null:stocklog.length,bills:parsedBills===null?null:parsedBills.length,labourDays:parsedLabour===null?null:Object.keys(parsedLabour).length,materialLines:data.works.reduce((s,w)=>s+((w&&Array.isArray(w.materials))?w.materials.length:0),0)}
   };
 }
 
@@ -1963,7 +1998,39 @@ ${vw[t]==='table'?`<div class="tw"><div class="tw-scroll"><table><thead><tr><th>
 function nc(){const bb=document.getElementById('nc-bills');if(bb)bb.textContent=(typeof bills!=='undefined'?bills.length:0);const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
 
 // ═══ DETAIL PANEL ═══
-function openDP(id){const w=works.find(x=>x.id===id);if(!w)return;curDP=id;document.getElementById('dp-ti').textContent=w.name||'Work Details';document.getElementById('dp-ty').textContent=w.type+' Work';document.getElementById('dpb').innerHTML=`<div class="ds"><div class="dst">Status</div>${sp(w.status)}</div><div class="ds"><div class="dst">Location Details</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">${w.area||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">${w.lineman||'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">${gl(w.geo)}</div></div></div><div class="ds"><div class="dst">Reference</div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</div></div><div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}):'—'}</div></div><div><div style="font-size:11.5px;color:var(--t3)">Revenue</div><div style="font-size:16px;font-weight:700;color:var(--gr)">₹${Number(w.revenue||0).toLocaleString('en-IN')}</div></div></div><div class="ds"><div class="dst">Photos (${photoCount(w)})</div><div style="display:flex;flex-wrap:wrap;gap:10px">${photoCount(w)?normPhotos(w).map(p=>`<div class="ph-wrap wide"><img class="pt" src="${escH(p.src)}" onclick="openImg('${p.src}')" style="border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer">${photoMetaHtml(p)}</div>`).join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>'}</div></div>`;document.getElementById('dp').classList.add('on');}function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
+function openDP(id){
+  const w=works.find(x=>x.id===id); if(!w)return;
+  curDP=id;
+  document.getElementById('dp-ti').textContent=w.name||'Work Details';
+  document.getElementById('dp-ty').textContent=(w.type||'')+' Work';
+  const bill=workBillAmount(w), mat=workMaterialCost(w), lab=labourShareForWork(w,works,labourDays);
+  const exp=round2(mat+lab), dayCount=w.date?worksOnDate(works,w.date).length:0;
+  const moneyRow=(label,value,strong,color)=>'<div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:6px"><span style="font-size:12.5px;color:var(--t3)">'+label+'</span><span style="font-size:'+(strong?'16px':'13.5px')+';font-weight:'+(strong?'700':'600')+(color?';color:'+color:'')+'">'+value+'</span></div>';
+  const moneyHtml='<div class="ds"><div class="dst">Money</div>'
+    +moneyRow('Bill Amount',bill>0?fmtRs(bill):'Bill pending',true,bill>0?'var(--gr)':'var(--or)')
+    +moneyRow('Material cost',fmtRs(mat))
+    +moneyRow('Labour share',w.date?(fmtRs(lab)+(lab>0?' ('+fmtRs(labourTotalForDate(labourDays,w.date))+' ÷ '+dayCount+' works)':'')):'— (no date, no share)')
+    +moneyRow('Expenditure total',fmtRs(exp),true)
+    +(bill>0?moneyRow('Profit',fmtRs(round2(bill-exp)),true,round2(bill-exp)>=0?'var(--ye)':'var(--re)')
+            :'<div style="font-size:12.5px;color:var(--t3)">Profit shows after the bill amount is filled from the bill.</div>')
+    +'</div>';
+  document.getElementById('dpb').innerHTML=
+    '<div class="ds"><div class="dst">Status</div>'+sp(w.status)+'</div>'
+    +'<div class="ds"><div class="dst">Location Details</div>'
+    +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">'+escH(w.area||'—')+'</div></div>'
+    +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">'+escH(w.lineman||'—')+'</div></div>'
+    +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">'+escH([w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—')+'</div></div>'
+    +'<div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">'+gl(w.geo)+'</div></div></div>'
+    +'<div class="ds"><div class="dst">Reference</div>'
+    +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">'+(w.govtag?'<span class="gt">'+escH(w.govtag)+'</span>':'—')+'</div></div>'
+    +'<div><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">'+(w.date?escH(new Date(w.date+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})):'—')+'</div></div></div>'
+    +moneyHtml
+    +'<div class="ds"><div class="dst">Photos ('+photoCount(w)+')</div><div style="display:flex;flex-wrap:wrap;gap:10px">'
+    +(photoCount(w)?normPhotos(w).map(p=>'<div class="ph-wrap wide"><img class="pt" src="'+escH(p.src)+'" onclick="openImg(\''+p.src+'\')" style="border-radius:7px;object-fit:cover;border:1px solid var(--bd);cursor:pointer">'+photoMetaHtml(p)+'</div>').join(''):'<span style="color:var(--t3);font-size:13px">No photos.</span>')
+    +'</div></div>';
+  document.getElementById('dp').classList.add('on');
+}
+function closeDP(){document.getElementById('dp').classList.remove('on');curDP=null;}
 
 // ═══ LINEMAN DROPDOWN LOGIC ═══
 function refreshLinemen() {
@@ -2010,14 +2077,313 @@ document.addEventListener('click', e => {
   }
 });
 
+
+// ═══ MATERIALS PER WORK + WAREHOUSE DEDUCTION ═══
+// MATSTOCK-HELPERS-START
+// Work material line: {matId,name,qty,unit,cost} — cost is the unit price
+// snapshot from the warehouse item when the line was added. Old lines
+// {name,qty,cost} (no matId) keep working for cost display; they never
+// deducted stock, so removing one returns nothing.
+function matNum(v){ const n=Number(v); return isFinite(n)?n:0; }
+function normMatLines(lines){
+  if(!Array.isArray(lines)) return [];
+  return lines.filter(m=>m&&typeof m==='object').map(m=>({
+    matId:(m.matId==null?null:m.matId),
+    name:String(m.name==null?'':m.name),
+    qty:matNum(m.qty),
+    unit:String(m.unit==null?'':m.unit),
+    cost:matNum(m.cost)
+  }));
+}
+function matAggQty(lines){
+  const agg={};
+  for(const m of normMatLines(lines)){
+    if(m.matId==null) continue;
+    const k=String(m.matId);
+    agg[k]=(agg[k]||0)+m.qty;
+  }
+  return agg;
+}
+// delta > 0 means "deduct this much more", delta < 0 means "return to stock"
+function stockDeltas(oldLines,newLines){
+  const o=matAggQty(oldLines), n=matAggQty(newLines), out=[];
+  const keys=new Set([...Object.keys(o),...Object.keys(n)]);
+  for(const k of keys){
+    const d=Math.round(((n[k]||0)-(o[k]||0))*1000)/1000;
+    if(d!==0) out.push({matId:isNaN(Number(k))?k:Number(k),delta:d});
+  }
+  return out;
+}
+function matLineCost(lines){ return normMatLines(lines).reduce((s,m)=>s+m.qty*m.cost,0); }
+function isLowStock(item){
+  if(!item) return false;
+  const min=matNum(item.min);
+  return min>0 ? matNum(item.stock)<=min : matNum(item.stock)<=5;
+}
+// Applies deltas to whArr/logArr (mutates). Returns entries + warnings.
+function applyStockDeltas(whArr,logArr,deltas,workRef,dateStr,nidFn){
+  const entries=[],low=[],missing=[];
+  for(const d of deltas){
+    const item=whArr.find(x=>String(x.id)===String(d.matId));
+    if(!item){ missing.push(d); continue; }
+    item.stock=Math.round((matNum(item.stock)-d.delta)*1000)/1000;
+    const entry={id:nidFn(),matId:item.id,type:d.delta>0?'auto':'ret',
+      qty:-d.delta,balance:item.stock,date:dateStr,ref:workRef,
+      note:d.delta>0?'Used on work':'Returned from work'};
+    logArr.push(entry); entries.push(entry);
+    if(d.delta>0&&isLowStock(item)) low.push(item);
+  }
+  return {entries:entries,low:low,missing:missing};
+}
+function insufficientStock(whArr,deltas){
+  const out=[];
+  for(const d of deltas){
+    if(d.delta<=0) continue;
+    const item=whArr.find(x=>String(x.id)===String(d.matId));
+    if(item&&matNum(item.stock)<d.delta) out.push({item:item,need:d.delta,have:matNum(item.stock)});
+    if(!item) out.push({item:null,need:d.delta,have:0,matId:d.matId});
+  }
+  return out;
+}
+// MATSTOCK-HELPERS-END
+
+// ═══ DAILY LABOUR + BILL-AMOUNT FINANCE ═══
+// LABOUR-HELPERS-START
+// Venki cannot judge income per work at entry time: each bill covers 2-5
+// works, so Bill Amount (internal field: revenue) stays blank until the
+// bill arrives and is filled from the bill line. At entry he records only
+// expenditure: materials (above) + labour. Labour is one total per day,
+// split equally among that day's works. Shares are derived, never stored
+// per work, so adding a work or changing a date re-splits automatically.
+function round2(n){ return Math.round((Number(n)||0)*100)/100; }
+function isLabourDate(v){
+  const s=String(v==null?'':v).trim(); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return false;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3];
+}
+function normLabourDays(obj){
+  const out={};
+  if(!obj||typeof obj!=='object'||Array.isArray(obj)) return out;
+  for(const k of Object.keys(obj)){
+    const amt=Number(obj[k]);
+    if(isLabourDate(k)&&isFinite(amt)&&amt>0) out[k]=round2(amt);
+  }
+  return out;
+}
+function labourTotalForDate(days,date){ return isLabourDate(date)?round2((days||{})[date]||0):0; }
+function worksOnDate(allWorks,date){ return (allWorks||[]).filter(w=>w&&w.date===date); }
+function labourShareForWork(work,allWorks,days){
+  if(!work||!isLabourDate(work.date)) return 0; // no date -> no labour share
+  const total=labourTotalForDate(days,work.date);
+  if(total<=0) return 0;
+  const count=worksOnDate(allWorks,work.date).length;
+  return count>0?round2(total/count):0;
+}
+function workMaterialCost(work){ return round2(matLineCost(work?(work.materials||[]):[])); }
+function workExpenditure(work,allWorks,days){ return round2(workMaterialCost(work)+labourShareForWork(work,allWorks,days)); }
+function workBillAmount(work){ const n=Number(work?work.revenue:0); return isFinite(n)&&n>0?round2(n):0; }
+// Finance summary for a list of works. Profit counts billed works only;
+// total expenditure counts every work so pending costs stay visible.
+function financeSummary(list,allWorks,days){
+  const out={billed:0,material:0,labour:0,expenditure:0,billedMaterial:0,billedLabour:0,profit:0,billedCount:0,billPendingCount:0};
+  for(const w of (list||[])){
+    const bill=workBillAmount(w), mat=workMaterialCost(w), lab=labourShareForWork(w,allWorks,days);
+    out.material=round2(out.material+mat); out.labour=round2(out.labour+lab);
+    out.expenditure=round2(out.expenditure+mat+lab);
+    if(bill>0){ out.billed=round2(out.billed+bill); out.billedMaterial=round2(out.billedMaterial+mat); out.billedLabour=round2(out.billedLabour+lab); out.billedCount++; }
+    else if(mat+lab>0) out.billPendingCount++;
+  }
+  out.profit=round2(out.billed-out.billedMaterial-out.billedLabour);
+  return out;
+}
+function fmtRs(n){
+  const v=round2(n);
+  return '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:Number.isInteger(v)?0:2,maximumFractionDigits:2});
+}
+function applyBackupLabour(currentDays,parsedDays){
+  return parsedDays===null?currentDays:parsedDays;
+}
+// LABOUR-HELPERS-END
+
+function saveLabourDays(){
+  try{ localStorage.setItem('h_labour',JSON.stringify(labourDays)); return true; }
+  catch(e){ toast('⚠️ Daily labour could not be saved on this phone (storage full?). Export Backup now.','var(--re)'); return false; }
+}
+function syncLabourField(loadStored){
+  const dateEl=document.getElementById('fdt'), labEl=document.getElementById('flab'), labLabel=document.getElementById('flab-label');
+  if(!dateEl||!labEl) return;
+  const date=dateEl.value||'';
+  if(labLabel)labLabel.textContent=date?('Labour cost for '+date+' (total for day ₹)'):'Labour cost for the day (total ₹)';
+  if(loadStored)labEl.value=(date&&labourDays[date])?labourDays[date]:'';
+  updateLabourHelp();
+}
+function updateLabourHelp(){
+  const dateEl=document.getElementById('fdt'), labEl=document.getElementById('flab'), help=document.getElementById('flab-help');
+  if(!dateEl||!labEl||!help) return;
+  const date=dateEl.value||'';
+  const total=Number(labEl.value)||0;
+  if(!date){ help.textContent='Set a Work Date first — labour is entered per day and split among that day\'s works. Works with no date get no labour share.'; return; }
+  const others=worksOnDate(works,date).filter(w=>String(w.id)!==String(eWId)).length;
+  const count=others+1; // including this work
+  help.textContent=total>0
+    ?('Splits equally: '+fmtRs(total)+' ÷ '+count+' work'+(count===1?'':'s')+' on '+date+' = '+fmtRs(round2(total/count))+' per work. Adding another work that day re-splits automatically.')
+    :('One total per day, split equally among that day\'s works ('+count+' including this one). Leave blank if no labour cost that day.');
+}
+function renderLabourDays(){
+  const el=document.getElementById('labour-list'); if(!el) return;
+  const dates=Object.keys(labourDays).sort().reverse();
+  if(!dates.length){ el.innerHTML='<div style="font-size:12.5px;color:var(--t3)">No daily labour entered yet.</div>'; return; }
+  el.innerHTML=dates.slice(0,31).map(date=>{
+    const total=labourTotalForDate(labourDays,date);
+    const count=worksOnDate(works,date).length;
+    const share=count>0?round2(total/count):0;
+    return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--bd);flex-wrap:wrap">'
+      +'<span style="flex:1;min-width:150px;font-size:13.5px"><b>'+escH(date)+'</b> · '+fmtRs(total)
+      +'<br><span style="color:var(--t3);font-size:12px">'+(count>0?(count+' work'+(count===1?'':'s')+' · '+fmtRs(share)+' per work'):'No works that day yet — not split')+'</span></span>'
+      +'<button type="button" class="btn bg" style="font-size:12px;padding:5px 9px" onclick="editLabourDay(\''+escH(date)+'\')">✏️ Edit</button></div>';
+  }).join('')+(dates.length>31?'<div style="font-size:12px;color:var(--t3);margin-top:6px">Showing latest 31 days of '+dates.length+'.</div>':'');
+}
+function editLabourDay(date){
+  if(!isLabourDate(date)) return;
+  const d=document.getElementById('lab-date'), a=document.getElementById('lab-amt');
+  if(d)d.value=date; if(a){a.value=labourDays[date]||''; a.focus();}
+}
+function saveLabourDayFromMat(){
+  const date=(document.getElementById('lab-date')||{}).value||'';
+  const raw=(document.getElementById('lab-amt')||{}).value;
+  const amt=raw===''||raw==null?0:Number(raw);
+  if(!isLabourDate(date)){ toast('⚠️ Pick a date for the labour total.','var(--or)'); return; }
+  if(!isFinite(amt)||amt<0){ toast('⚠️ Labour amount must be 0 or more.','var(--re)'); return; }
+  if(amt>0)labourDays[date]=round2(amt); else delete labourDays[date];
+  saveLabourDays(); renderLabourDays(); rMat();
+  const count=worksOnDate(works,date).length;
+  toast(amt>0?('👷 Labour '+fmtRs(amt)+' saved for '+date+(count>0?(' — '+fmtRs(round2(amt/count))+' per work ('+count+').'):' — no works that day yet.')):('Labour cleared for '+date+'.'),'var(--gr)');
+}
+
+let tml=[]; // temp material lines in the work editor
+let _savingWork=false;
+let _toastUndoFn=null;
+function toastUndo(msg,col,fn){
+  toast(msg,col);
+  _toastUndoFn=fn;
+  const b=document.getElementById('tundo');
+  if(b)b.style.display='inline-block';
+  const t=document.getElementById('toast');
+  clearTimeout(t._t);
+  t._t=setTimeout(()=>{t.classList.remove('on');if(b)b.style.display='none';_toastUndoFn=null;},9000);
+}
+function runToastUndo(){
+  const fn=_toastUndoFn; _toastUndoFn=null;
+  const b=document.getElementById('tundo'); if(b)b.style.display='none';
+  document.getElementById('toast').classList.remove('on');
+  if(fn)fn();
+}
+function renderWmOptions(){
+  const sel=document.getElementById('wmsel'); if(!sel)return;
+  const q=(document.getElementById('wmsearch').value||'').trim().toLowerCase();
+  const items=wh.filter(m=>!q||String(m.name||'').toLowerCase().includes(q)||String(m.cat||'').toLowerCase().includes(q));
+  sel.innerHTML=items.length
+    ? items.map(m=>'<option value="'+escH(m.id)+'">'+escH(m.name)+' — '+escH(m.stock)+' '+escH(m.unit||'')+' in stock · ₹'+escH(m.price)+'/'+escH(m.unit||'')+'</option>').join('')
+    : '<option value="">No warehouse materials found — add in Warehouse first</option>';
+}
+function renderWmLines(){
+  const el=document.getElementById('wmlines'); if(!el)return;
+  if(!tml.length){ el.innerHTML='<div style="font-size:12.5px;color:var(--t3)">No materials on this work yet.</div>'; }
+  else el.innerHTML=tml.map((m,i)=>
+    '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--bd);flex-wrap:wrap">'
+    +'<span style="flex:1;min-width:140px;font-size:13.5px;font-weight:600">'+escH(m.name)
+    +(m.matId==null?' <span style="color:var(--t3);font-weight:400">(old entry — no stock link)</span>':'')
+    +'<br><span style="color:var(--t3);font-weight:400;font-size:12px">₹'+escH(Number(m.cost).toLocaleString('en-IN'))+'/'+escH(m.unit||'unit')+'</span></span>'
+    +'<input type="number" class="fn" min="0" step="any" value="'+escH(m.qty)+'" style="width:78px;flex:none" onchange="setWmQty('+i+',this.value)" aria-label="Quantity">'
+    +'<span style="font-size:12.5px;color:var(--t3)">'+escH(m.unit||'')+'</span>'
+    +'<b style="min-width:74px;text-align:right">₹'+escH(Math.round(m.qty*m.cost).toLocaleString('en-IN'))+'</b>'
+    +'<button type="button" class="btn bRe" style="font-size:12px;padding:5px 9px" onclick="removeWmLine('+i+')">✕</button></div>'
+  ).join('');
+  const tot=document.getElementById('wmtotal');
+  if(tot)tot.textContent=tml.length?('Material cost on this work: ₹'+Math.round(matLineCost(tml)).toLocaleString('en-IN')):'';
+}
+function addWmLine(){
+  const sel=document.getElementById('wmsel');
+  const id=sel?sel.value:'';
+  const item=wh.find(x=>String(x.id)===String(id));
+  if(!item){ toast('⚠️ Pick a material from the warehouse list first.','var(--or)'); return; }
+  const qty=Number(document.getElementById('wmqty').value);
+  if(!qty||qty<=0){ toast('⚠️ Enter a quantity greater than 0.','var(--or)'); return; }
+  const ex=tml.find(m=>String(m.matId)===String(item.id));
+  if(ex){ ex.qty=Math.round((ex.qty+qty)*1000)/1000; }
+  else tml.push({matId:item.id,name:item.name,qty:qty,unit:item.unit||'',cost:matNum(item.price)});
+  document.getElementById('wmqty').value='';
+  renderWmLines();
+}
+function setWmQty(i,v){
+  const qty=Number(v);
+  if(!tml[i])return;
+  if(!qty||qty<=0){ toast('⚠️ Quantity must be greater than 0 — use ✕ to remove the line.','var(--or)'); renderWmLines(); return; }
+  tml[i].qty=qty; renderWmLines();
+}
+function removeWmLine(i){ tml.splice(i,1); renderWmLines(); }
+function initWmEditor(lines){
+  tml=normMatLines(lines||[]);
+  const s=document.getElementById('wmsearch'); if(s)s.value='';
+  const q=document.getElementById('wmqty'); if(q)q.value='';
+  renderWmOptions(); renderWmLines();
+}
+function persistStockChanges(changedItems,entries){
+  if(window.saveLocalSafe){ saveLocalSafe('h_wh',wh); saveLocalSafe('h_log',log); }
+  if(window.fbSet){
+    for(const m of changedItems) fbSet('warehouse',m.id,m);
+    for(const e of entries) fbSet('stocklog',e.id,e);
+  }
+  if(typeof rwAlert==='function')rwAlert();
+}
+// Snapshot for Undo: previous work (or null), affected stock values, added log ids
+function stockUndoSnapshot(prevWork,deltas){
+  const stockBefore={};
+  for(const d of deltas){
+    const item=wh.find(x=>String(x.id)===String(d.matId));
+    if(item)stockBefore[String(item.id)]=item.stock;
+  }
+  return {prevWork:prevWork?JSON.parse(JSON.stringify(prevWork)):null,stockBefore:stockBefore};
+}
+function performStockUndo(snap,workId,addedLogIds){
+  // restore work
+  if(snap.prevWork){
+    const i=works.findIndex(w=>String(w.id)===String(workId));
+    if(i!==-1)works[i]=snap.prevWork; else works.unshift(snap.prevWork);
+    if(window.fbSet)fbSet('works',snap.prevWork.id,snap.prevWork);
+  }else{
+    works=works.filter(w=>String(w.id)!==String(workId));
+    if(window.fbDel)fbDel('works',workId);
+  }
+  if(window.saveLocalSafe)saveLocalSafe('h_w',works);
+  // restore stock + drop the log entries this save created
+  const changed=[];
+  for(const k of Object.keys(snap.stockBefore)){
+    const item=wh.find(x=>String(x.id)===k);
+    if(item){ item.stock=snap.stockBefore[k]; changed.push(item); }
+  }
+  const drop=new Set((addedLogIds||[]).map(String));
+  log=log.filter(l=>!drop.has(String(l.id)));
+  if(window.fbDel)for(const id of drop)fbDel('stocklog',id);
+  persistStockChanges(changed,[]);
+  if(snap.labourBefore){ labourDays=JSON.parse(JSON.stringify(snap.labourBefore)); saveLabourDays(); }
+  if(cp==='fw'||cp==='sw')rW(cp);
+  if(cp==='home')rHome();
+  if(cp==='mat')rMat();
+  if(cp==='wh'){rwl(); if(selWh!=null)rWhDet(selWh);}
+  nc(); toast('↩ Undone — stock and work restored.','var(--gr)');
+}
+
 // ═══ WORK CRUD ═══
 function openWM(presetType){
   eWId=null;
   document.getElementById('wm-t').textContent='➕ Add New Work';
   clrWF();
   document.getElementById('fdt').value=todayStr();
+  syncLabourField(true);
   refreshLinemen();
   if(presetType) document.getElementById('fty').value=presetType;
+  initWmEditor([]);
   document.getElementById('wm-ov').classList.add('on');
 }
 function editW(id){
@@ -2037,17 +2403,20 @@ function editW(id){
   if(w.geo){document.getElementById('fgm').style.display='block';document.getElementById('fgm').value=w.geo;}
   document.getElementById('fgt').value=w.govtag||'';
   document.getElementById('fdt').value=w.date||'';
-  document.getElementById('frv').value=w.revenue||'';
+  document.getElementById('frv').value=(Number(w.revenue)>0)?w.revenue:'';
+  syncLabourField(true);
   pickS(w.status||'In Progress');
   tph=normPhotos(w);
   clearPhotoMsg();
   const pb=document.getElementById('fgpaste'); if(pb)pb.value='';
+  initWmEditor(w.materials||[]);
   rPh();
   document.getElementById('wm-ov').classList.add('on');
 }
-function closeWM(e){if(e&&e.target!==document.getElementById('wm-ov'))return;document.getElementById('wm-ov').classList.remove('on');eWId=null;tph=[];clearPhotoMsg();}
-function clrWF(){['fn','fa','fh','fco','fgt','frv','flineman','fgpaste'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});setG('');document.getElementById('fgm').style.display='none';document.getElementById('ppp').innerHTML='';const st=document.getElementById('phstamp');if(st)st.checked=false;const lb=document.getElementById('phlabel');if(lb)lb.value='Before';setGSB('','');clearPhotoMsg();tph=[];pickS('In Progress');}
+function closeWM(e){if(e&&e.target!==document.getElementById('wm-ov'))return;document.getElementById('wm-ov').classList.remove('on');eWId=null;tph=[];tml=[];clearPhotoMsg();}
+function clrWF(){['fn','fa','fh','fco','fgt','frv','flab','flineman','fgpaste'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});setG('');document.getElementById('fgm').style.display='none';document.getElementById('ppp').innerHTML='';const st=document.getElementById('phstamp');if(st)st.checked=false;const lb=document.getElementById('phlabel');if(lb)lb.value='Before';setGSB('','');clearPhotoMsg();tph=[];pickS('In Progress');}
 function saveW(){
+  if(_savingWork) return;
   const name=document.getElementById('fn').value.trim();
   const area=document.getElementById('fa').value.trim();
   const lineman=document.getElementById('flineman').value.trim();
@@ -2071,27 +2440,88 @@ function saveW(){
     localStorage.setItem('h_linemen', JSON.stringify(defaultLinemen));
   }
 
+  const workDate=document.getElementById('fdt').value;
+  const labRaw=document.getElementById('flab').value;
+  const labAmt=labRaw===''||labRaw==null?0:Number(labRaw);
+  if(!isFinite(labAmt)||labAmt<0){ toast('⚠️ Labour cost must be 0 or more.','var(--re)'); return; }
+  if(labAmt>0&&!isLabourDate(workDate)){ toast('⚠️ Set a Work Date to save the daily labour cost — it splits among that day\'s works.','var(--or)'); return; }
+  const billAmt=Number(document.getElementById('frv').value)||0;
+  if(billAmt<0){ toast('⚠️ Bill Amount cannot be negative. Leave it blank until the bill comes.','var(--re)'); return; }
   const existingWork=eWId?works.find(w=>w.id===eWId):null;
-  const d={id:eWId||nid(),type:document.getElementById('fty').value,name,area,lineman,house,colony,geo:geoVal,govtag,status:document.getElementById('fst').value,date:document.getElementById('fdt').value,revenue:Number(document.getElementById('frv').value)||0,photos:tph,materials:existingWork?(existingWork.materials||[]):[]};
-  
-  if(eWId){const i=works.findIndex(w=>w.id===eWId);if(i!==-1)works[i]=d;}else works.unshift(d);
-  
-  if(window.saveLocalSafe) window.saveLocalSafe('h_w', works);
-  if(window.fbSet) fbSet('works',d.id,d);
-  
-  document.getElementById('wm-ov').classList.remove('on');
-  if(cp==='fw'||cp==='sw')rW(cp);
-  if(cp==='home')rHome();
-  nc();toast(eWId?'Work updated!':'✅ Work added!');eWId=null;tph=[];
+  const newLines=normMatLines(tml).filter(m=>m.qty>0);
+  const deltas=stockDeltas(existingWork?(existingWork.materials||[]):[],newLines);
+  const short=insufficientStock(wh,deltas);
+  if(short.length){
+    const lines=short.map(x=>x.item
+      ? '• '+x.item.name+': need '+x.need+' '+(x.item.unit||'')+', only '+x.have+' in stock'
+      : '• A material on this work is no longer in the warehouse list').join('\n');
+    if(!confirm('⚠️ Not enough warehouse stock:\n\n'+lines+'\n\nSave anyway? Stock will go negative for short items (use this only if material was bought outside).')) return;
+  }
+  _savingWork=true;
+  const saveBtn=document.getElementById('saveWBtn'); if(saveBtn)saveBtn.disabled=true;
+  try{
+    const wasEdit=!!eWId;
+    const snap=stockUndoSnapshot(existingWork,deltas);
+    snap.labourBefore=JSON.parse(JSON.stringify(labourDays));
+    const d={id:eWId||nid(),type:document.getElementById('fty').value,name,area,lineman,house,colony,geo:geoVal,govtag,status:document.getElementById('fst').value,date:workDate,revenue:round2(billAmt),photos:tph,materials:newLines};
+    if(eWId){const i=works.findIndex(w=>w.id===eWId);if(i!==-1)works[i]=d;}else works.unshift(d);
+    if(window.saveLocalSafe) window.saveLocalSafe('h_w', works);
+    if(window.fbSet) fbSet('works',d.id,d);
+    if(isLabourDate(workDate)){
+      if(labAmt>0)labourDays[workDate]=round2(labAmt); else delete labourDays[workDate];
+      saveLabourDays();
+    }
+    let applied={entries:[],low:[],missing:[]};
+    if(deltas.length){
+      applied=applyStockDeltas(wh,log,deltas,(name||area||'Work')+' (#'+d.id+')',todayStr(),nid);
+      const changed=deltas.map(x=>wh.find(m=>String(m.id)===String(x.matId))).filter(Boolean);
+      persistStockChanges(changed,applied.entries);
+    }
+    document.getElementById('wm-ov').classList.remove('on');
+    if(cp==='fw'||cp==='sw')rW(cp);
+    if(cp==='home')rHome();
+    if(cp==='mat')rMat();
+    nc();
+    const lowMsg=applied.low.length?(' ⚠️ Low stock: '+applied.low.map(m=>m.name+' ('+m.stock+' '+(m.unit||'')+' left)').join(', ')):'';
+    const labCount=isLabourDate(workDate)?worksOnDate(works,workDate).length:0;
+    const labMsg=(labAmt>0&&labCount>0)?(' 👷 Labour '+fmtRs(labAmt)+' split among '+labCount+' work'+(labCount===1?'':'s')+' ('+fmtRs(round2(labAmt/labCount))+' each).'):'';
+    const baseMsg=(wasEdit?'Work updated!':'✅ Work added!')+(deltas.length?' Stock adjusted.':'')+labMsg+lowMsg;
+    if(deltas.length){
+      const addedIds=applied.entries.map(e=>e.id);
+      toastUndo(baseMsg,applied.low.length?'var(--or)':'var(--gr)',()=>performStockUndo(snap,d.id,addedIds));
+    }else toast(baseMsg,applied.low.length?'var(--or)':'var(--gr)');
+    eWId=null;tph=[];tml=[];
+  }finally{
+    _savingWork=false;
+    if(saveBtn)saveBtn.disabled=false;
+  }
 }
 function delW(id){
-  if(!confirm('Delete this work?'))return;
-  works=works.filter(w=>w.id!==id);
+  const w=works.find(x=>x.id===id);
+  const lines=normMatLines(w?(w.materials||[]):[]).filter(m=>m.matId!=null&&m.qty>0);
+  const msg=lines.length
+    ? 'Delete this work?\n\nIts materials ('+lines.map(m=>m.name+' × '+m.qty).join(', ')+') will be returned to warehouse stock.'
+    : 'Delete this work?';
+  if(!confirm(msg))return;
+  const deltas=stockDeltas(w?(w.materials||[]):[],[]);
+  const snap=stockUndoSnapshot(w,deltas);
+  works=works.filter(x=>x.id!==id);
   if(window.fbDel) window.fbDel('works', id);
   if(window.saveLocalSafe) window.saveLocalSafe('h_w', works);
+  let applied={entries:[]};
+  if(deltas.length){
+    applied=applyStockDeltas(wh,log,deltas,((w&&w.name)||'Work')+' (#'+id+')',todayStr(),nid);
+    const changed=deltas.map(x=>wh.find(m=>String(m.id)===String(x.matId))).filter(Boolean);
+    persistStockChanges(changed,applied.entries);
+  }
   if(cp==='fw'||cp==='sw')rW(cp);
   if(cp==='home')rHome();
-  nc();toast('Deleted.');
+  if(cp==='mat')rMat();
+  nc();
+  if(deltas.length){
+    const addedIds=applied.entries.map(e=>e.id);
+    toastUndo('Deleted — materials returned to stock.','var(--gr)',()=>performStockUndo(snap,id,addedIds));
+  }else toast('Deleted.');
 }
 function pickS(s){document.getElementById('fst').value=s;const m={'In Progress':'s-ip','Work Done':'s-wd','Geotag Pending':'s-gp','Geotag Done':'s-gd'};Object.values(m).forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('on');});const el=document.getElementById(m[s]);if(el)el.classList.add('on');}
 
@@ -2314,22 +2744,33 @@ function rMat(){
   const months=[...new Set(works.map(w=>w.date?.slice(0,7)).filter(Boolean))].sort().reverse();
   document.getElementById('mtabs').innerHTML='<button class="mtab '+(mmo==='all'?'on':'')+'" onclick="pickMM(\'all\')">All Time</button>'+months.map(m=>'<button class="mtab '+(mmo===m?'on':'')+'" onclick="pickMM(\''+m+'\')">'+new Date(m+'-01').toLocaleString('default',{month:'short',year:'numeric'})+'</button>').join('');
   const fw=mmo==='all'?works:works.filter(w=>w.date?.startsWith(mmo));
-  const rev=fw.reduce((s,w)=>s+(w.revenue||0),0);
-  const cost=fw.reduce((s,w)=>(w.materials||[]).reduce((ms,m)=>ms+m.qty*m.cost,0)+s,0);
-  const prof=rev-cost;
-  document.getElementById('mr').textContent='₹'+rev.toLocaleString('en-IN');
-  document.getElementById('mc2').textContent='₹'+cost.toLocaleString('en-IN');
-  document.getElementById('mpr').textContent='₹'+prof.toLocaleString('en-IN');
-  document.getElementById('mpr').style.color=prof>=0?'var(--ye)':'var(--re)';
-  document.getElementById('mp').textContent=mmo==='all'?'All time':new Date(mmo+'-01').toLocaleString('default',{month:'long',year:'numeric'});
+  const fin=financeSummary(fw,works,labourDays);
+  document.getElementById('mr').textContent=fmtRs(fin.billed);
+  document.getElementById('mc2').textContent=fmtRs(fin.material);
+  document.getElementById('mlab').textContent=fmtRs(fin.labour);
+  document.getElementById('mexp').textContent=fmtRs(fin.expenditure);
+  document.getElementById('mpr').textContent=fmtRs(fin.profit);
+  document.getElementById('mpr').style.color=fin.profit>=0?'var(--ye)':'var(--re)';
+  document.getElementById('mpr-sub').textContent='Billed works only ('+fin.billedCount+')';
+  document.getElementById('mpend').textContent=fin.billPendingCount;
+  document.getElementById('mp').textContent=(mmo==='all'?'All time':new Date(mmo+'-01').toLocaleString('default',{month:'long',year:'numeric'}))+' · filled from bills';
+  const labDateEl=document.getElementById('lab-date');
+  if(labDateEl&&!labDateEl.value)labDateEl.value=todayStr();
+  renderLabourDays();
   document.getElementById('mph').textContent=mmo==='all'?'All Works':new Date(mmo+'-01').toLocaleString('default',{month:'long',year:'numeric'});
   const allM=fw.flatMap(w=>(w.materials||[]).map(m=>({...m,wn:w.name,wt:w.type})));
   const tb=document.getElementById('mtb');
   if(!allM.length){tb.innerHTML='';document.getElementById('memp').style.display='block';}
-  else{document.getElementById('memp').style.display='none';tb.innerHTML=allM.map(m=>`<tr><td style="font-weight:600">${m.name}</td><td style="color:var(--t2);font-size:12.5px">${m.wn}</td><td><span class="chip">${m.wt}</span></td><td>${m.qty}</td><td>₹${Number(m.cost).toLocaleString('en-IN')}</td><td style="font-weight:600;color:var(--or)">₹${(m.qty*m.cost).toLocaleString('en-IN')}</td></tr>`).join('');}
+  else{document.getElementById('memp').style.display='none';tb.innerHTML=allM.map(m=>`<tr><td style="font-weight:600">${escH(m.name)}</td><td style="color:var(--t2);font-size:12.5px">${escH(m.wn)}</td><td><span class="chip">${m.wt}</span></td><td>${m.qty}</td><td>₹${Number(m.cost).toLocaleString('en-IN')}</td><td style="font-weight:600;color:var(--or)">₹${(m.qty*m.cost).toLocaleString('en-IN')}</td></tr>`).join('');}
   const mos=[...new Set(works.map(w=>w.date?.slice(0,7)).filter(Boolean))].sort().reverse();
-  const maxV=Math.max(...mos.map(mo=>works.filter(w=>w.date?.startsWith(mo)).reduce((s,w)=>s+(w.revenue||0),0)),1);
-  document.getElementById('pbars').innerHTML=mos.slice(0,6).map(mo=>{const mw=works.filter(w=>w.date?.startsWith(mo));const r=mw.reduce((s,w)=>s+(w.revenue||0),0);const c=mw.reduce((s,w)=>(w.materials||[]).reduce((ms,m)=>ms+m.qty*m.cost,0)+s,0);const p=r-c;const lb=new Date(mo+'-01').toLocaleString('default',{month:'short',year:'2-digit'});return`<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--t3);margin-bottom:5px"><span>${lb}</span><span style="color:${p>=0?'var(--gr)':'var(--re)'}">Profit: ₹${p.toLocaleString('en-IN')}</span></div><div class="pbr"><span class="pbl" style="color:var(--gr)">Revenue</span><div class="pb2"><div class="pbf" style="width:${(r/maxV*100).toFixed(1)}%;background:var(--gr)"></div></div><span class="pbv" style="color:var(--gr)">₹${r.toLocaleString('en-IN')}</span></div><div class="pbr"><span class="pbl" style="color:var(--re)">Cost</span><div class="pb2"><div class="pbf" style="width:${(c/maxV*100).toFixed(1)}%;background:var(--re)"></div></div><span class="pbv" style="color:var(--re)">₹${c.toLocaleString('en-IN')}</span></div></div>`;}).join('');
+  const monthFin=mos.slice(0,6).map(mo=>({mo:mo,fin:financeSummary(works.filter(w=>w.date?.startsWith(mo)),works,labourDays)}));
+  const maxV=Math.max(...monthFin.map(x=>Math.max(x.fin.billed,x.fin.expenditure)),1);
+  document.getElementById('pbars').innerHTML=monthFin.map(x=>{
+    const f=x.fin, lb=new Date(x.mo+'-01').toLocaleString('default',{month:'short',year:'2-digit'});
+    const bar=(label,val,col)=>'<div class="pbr"><span class="pbl" style="color:'+col+'">'+label+'</span><div class="pb2"><div class="pbf" style="width:'+(val/maxV*100).toFixed(1)+'%;background:'+col+'"></div></div><span class="pbv" style="color:'+col+'">'+fmtRs(val)+'</span></div>';
+    return '<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--t3);margin-bottom:5px"><span>'+escH(lb)+(f.billPendingCount?' · '+f.billPendingCount+' bill pending':'')+'</span><span style="color:'+(f.profit>=0?'var(--gr)':'var(--re)')+'">Profit (billed): '+fmtRs(f.profit)+'</span></div>'
+      +bar('Billed',f.billed,'var(--gr)')+bar('Expenditure',f.expenditure,'var(--re)')+'</div>';
+  }).join('')||'<div style="color:var(--t3);font-size:13px">No dated works yet.</div>';
 }
 function pickMM(m){mmo=m;rMat();}
 
@@ -2370,8 +2811,8 @@ function rWhDet(id){
   const logs=log.filter(l=>l.matId===id);
   const totIn=logs.filter(l=>l.qty>0).reduce((s,l)=>s+l.qty,0);
   const totOut=logs.filter(l=>l.qty<0).reduce((s,l)=>s+Math.abs(l.qty),0);
-  const tIcon={in:'📥',out:'📤',adj:'🔧',auto:'⚙️'};
-  const tLabel={in:'Stock In',out:'Removed',adj:'Correction',auto:'Auto Deduct (Work)'};
+  const tIcon={in:'📥',out:'📤',adj:'🔧',auto:'⚙️',ret:'↩️'};
+  const tLabel={in:'Stock In',out:'Removed',adj:'Correction',auto:'Auto Deduct (Work)',ret:'Returned (Work)'};
   const txns=[...logs].sort((a,b)=>b.id-a.id);
   document.getElementById('wdb').innerHTML=`
 <div class="stbig">
@@ -2554,7 +2995,7 @@ function rHome(){
   const todays=works.filter(w=>w.date===today);
   const pending=works.filter(w=>w.status==='Geotag Pending').slice().sort((a,b)=>{const la=String(a.lineman||'').trim(),lb=String(b.lineman||'').trim();if(!la&&lb)return 1;if(la&&!lb)return -1;const c=la.localeCompare(lb);if(c)return c;return String(a.date||'9999-12-31').localeCompare(String(b.date||'9999-12-31'));});
   const low=wh.filter(m=>m.stock<=m.min);
-  const monthRev=works.filter(w=>(w.date||'').startsWith(month)).reduce((sum,w)=>sum+(Number(w.revenue)||0),0);
+  const monthFin=financeSummary(works.filter(w=>(w.date||'').startsWith(month)),works,labourDays);
   const rowHtml=(w,action)=>'<div class="dash-row" onclick="'+action+'('+w.id+')"><div><div style="font-weight:600;font-size:14px">'+escH(w.name||'Untitled work')+'</div>'
     +'<div style="font-size:12px;color:var(--t3)">'+escH(w.type||'')+' · '+escH(w.area||'—')+(w.lineman?' · 👷 '+escH(w.lineman):'')+' · 📷 '+photoCount(w)+'</div></div>'
     +'<div style="flex-shrink:0">'+sp(w.status)+'</div></div>';
@@ -2564,6 +3005,7 @@ function rHome(){
     +'<button class="btn bp" onclick="openWM(\'Freshwater\')">💧 Add Freshwater Work</button>'
     +'<button class="btn bp" style="background:var(--sw)" onclick="openWM(\'Sewerage\')">🔩 Add Sewerage Work</button>'
     +'<button class="btn bp" style="background:var(--ye);color:#111" onclick="openBills()">🧾 Bills Register ('+bills.length+')</button>'
+    +'<button class="btn bg" onclick="gp(\'mat\')">👷 Daily Labour</button>'
     +'</div>'
     +'<div class="dash-grid">'
     +'<div class="sc c1"><div class="sl">Today\'s Works</div><div class="sv">'+todays.length+'</div><div class="ss">'+escH(today)+'</div></div>'
@@ -2571,7 +3013,7 @@ function rHome(){
     +'<div class="sc c2"><div class="sl">Work Done</div><div class="sv">'+cnt('Work Done')+'</div><div class="ss">Awaiting geotag close</div></div>'
     +'<div class="sc c5"><div class="sl">Geotag Pending</div><div class="sv" style="color:var(--re)">'+cnt('Geotag Pending')+'</div><div class="ss">Needs location/tag</div></div>'
     +'<div class="sc c3"><div class="sl">Geotag Done</div><div class="sv" style="color:var(--gr)">'+cnt('Geotag Done')+'</div><div class="ss">Completed</div></div>'
-    +'<div class="sc c6"><div class="sl">Revenue This Month</div><div class="sv" style="color:var(--gr);font-size:22px">₹'+monthRev.toLocaleString('en-IN')+'</div><div class="ss">'+escH(month)+'</div></div>'
+    +'<div class="sc c6"><div class="sl">Billed This Month</div><div class="sv" style="color:var(--gr);font-size:22px">'+fmtRs(monthFin.billed)+'</div><div class="ss">'+escH(month)+' · expenditure '+fmtRs(monthFin.expenditure)+(monthFin.billPendingCount?' · '+monthFin.billPendingCount+' bill pending':'')+'</div></div>'
     +'<div class="sc c5"><div class="sl">Low Stock</div><div class="sv" style="color:'+(low.length?'var(--re)':'var(--gr)')+'">'+low.length+'</div><div class="ss">Materials to reorder</div></div>'
     +'</div>'
     +'<div class="dash-card"><h3>📄 Daily Report & Backup</h3><div class="report-bar">'
@@ -2579,7 +3021,7 @@ function rHome(){
     +'<button class="btn bp" onclick="generateDailyReport()">📄 Daily Report (Print / PDF)</button>'
     +'<button class="btn bg" onclick="exportBackup()">💾 Export Backup</button>'
     +'<button class="btn bg" onclick="triggerImport()">📥 Import Backup</button>'
-    +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse, stock log and Bills Register as one JSON file — keep it safe. Bills save on this phone only in v1, so export backup/CSV regularly.</div></div>'
+    +'</div><div style="font-size:12px;color:var(--t3);margin-top:8px">Report opens a printable page with photos. Backup saves all works, warehouse, stock log, daily labour and Bills Register as one JSON file — keep it safe. Bills and daily labour save on this phone only for now, so export backup/CSV regularly.</div></div>'
     +'<div class="dash-card"><h3>🔴 Pending Geotag ('+pending.length+') — by lineman</h3>'
     +(()=>{const rs=readinessSummary(pending);return pending.length?'<div style="font-size:13px;color:var(--t2);margin-bottom:10px">Visit readiness: <b style="color:var(--gr)">'+rs.ready+' ready</b> · <b style="color:'+(rs.notReady?'var(--re)':'var(--gr)')+'">'+rs.notReady+' need attention</b>'+(rs.noCoords?' · '+rs.noCoords+' without coordinates':'')+(rs.noPhotos?' · '+rs.noPhotos+' without photos':'')+'</div>':'';})()
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn bp" onclick="openRoutes()">🧭 Open Pending Routes by Lineman</button>'
@@ -2598,7 +3040,8 @@ function generateDailyReport(){
   const date=(document.getElementById('report-date')||{}).value||todayStr();
   const list=works.filter(w=>w.date===date).slice().sort((a,b)=>
     String(a.type||'').localeCompare(String(b.type||'')) || String(a.name||'').localeCompare(String(b.name||'')));
-  const totalRev=list.reduce((sum,w)=>sum+(Number(w.revenue)||0),0);
+  const fin=financeSummary(list,works,labourDays);
+  const dayLabour=labourTotalForDate(labourDays,date);
   const fw=list.filter(w=>w.type==='Freshwater').length, sw=list.filter(w=>w.type==='Sewerage').length;
   const pretty=new Date(date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
   const cards=list.map((w,i)=>{
@@ -2610,7 +3053,9 @@ function generateDailyReport(){
       +'<tr><th>Type</th><td>'+escH(w.type||'—')+'</td><th>Status</th><td>'+escH(w.status||'—')+'</td></tr>'
       +'<tr><th>Area / Zone</th><td>'+escH(w.area||'—')+'</td><th>Line Man</th><td>'+escH(w.lineman||'—')+'</td></tr>'
       +'<tr><th>Address</th><td>'+escH(addr||'—')+'</td><th>Geo tag no</th><td>'+escH(w.govtag||'—')+'</td></tr>'
-      +'<tr><th>Coordinates</th><td>'+geoLink+'</td><th>Revenue</th><td>₹'+(Number(w.revenue)||0).toLocaleString('en-IN')+'</td></tr>'
+      +'<tr><th>Coordinates</th><td>'+geoLink+'</td><th>Bill Amount</th><td>'+(workBillAmount(w)>0?fmtRs(workBillAmount(w)):'Bill pending')+'</td></tr>'
+      +'<tr><th>Material cost</th><td>'+fmtRs(workMaterialCost(w))+'</td><th>Labour share</th><td>'+fmtRs(labourShareForWork(w,works,labourDays))+'</td></tr>'
+      +'<tr><th>Expenditure</th><td>'+fmtRs(workExpenditure(w,works,labourDays))+'</td><th>Profit</th><td>'+(workBillAmount(w)>0?fmtRs(round2(workBillAmount(w)-workExpenditure(w,works,labourDays))):'— (bill pending)')+'</td></tr>'
       +'</table>'
       +(photos.length?'<div class="photos">'+photos.map(p=>'<figure><img src="'+escH(p.src)+'"><figcaption>'+escH(p.label||'Photo')
         +(p.takenAt?'<br><span class="pmeta">🕒 '+escH(fmtTakenAt(p.takenAt))+'</span>':'')
@@ -2634,7 +3079,10 @@ function generateDailyReport(){
     +'<h1>HMWSSB Daily Work Report</h1><div class="sub">'+escH(pretty)+'</div>'
     +'<div class="summary"><span><b>Total works:</b> '+list.length+'</span><span><b>Freshwater:</b> '+fw+'</span><span><b>Sewerage:</b> '+sw+'</span>'
     +'<span><b>Geotag pending:</b> '+list.filter(w=>w.status==='Geotag Pending').length+'</span>'
-    +'<span><b>Total revenue:</b> ₹'+totalRev.toLocaleString('en-IN')+'</span></div>'
+    +'<span><b>Billed:</b> '+fmtRs(fin.billed)+'</span>'
+    +'<span><b>Expenditure:</b> '+fmtRs(fin.expenditure)+'</span>'
+    +'<span><b>Labour (day total):</b> '+fmtRs(dayLabour)+'</span>'
+    +'<span><b>Bill pending:</b> '+fin.billPendingCount+'</span></div>'
     +(list.length?cards:'<p>No works recorded for this date.</p>')
     +'</body></html>';
   const win=window.open('','_blank');
@@ -2644,15 +3092,15 @@ function generateDailyReport(){
 
 // ═══ PHASE 1: BACKUP EXPORT / IMPORT ═══
 function exportBackup(){
-  const data={app:'HMWSSB Work Tracker',version:2,exportedAt:new Date().toISOString(),
-    works:works,warehouse:wh,stocklog:log,bills:bills,linemen:defaultLinemen,categories:defaultCats};
+  const data={app:'HMWSSB Work Tracker',version:4,exportedAt:new Date().toISOString(),
+    works:works,warehouse:wh,stocklog:log,bills:bills,labourDays:labourDays,linemen:defaultLinemen,categories:defaultCats};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='hmwssb-backup-'+todayStr()+'.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-  toast('💾 Backup downloaded: '+works.length+' works, '+wh.length+' materials, '+bills.length+' bills.','var(--gr)');
+  toast('💾 Backup downloaded: '+works.length+' works, '+wh.length+' materials, '+bills.length+' bills, '+Object.keys(labourDays).length+' labour days.','var(--gr)');
 }
 function triggerImport(){ document.getElementById('backup-file').click(); }
 async function importBackupFile(e){
@@ -2670,13 +3118,24 @@ async function importBackupFile(e){
   const billsLine=(parsed.bills===null)
     ?'\nBills: not in this backup — bills on this phone will be kept ('+bills.length+')'
     :'\nBills: '+parsed.counts.bills+' (replaces bills on this phone)';
-  const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+'\nWarehouse materials: '+parsed.counts.warehouse+'\nStock log entries: '+parsed.counts.stocklog+billsLine
+  const whLine=(parsed.warehouse===null)
+    ?'\nWarehouse: not in this backup — warehouse stock on this phone will be kept ('+wh.length+' materials)'
+    :'\nWarehouse materials: '+parsed.counts.warehouse+' (replaces warehouse stock on this phone)';
+  const logLine=(parsed.stocklog===null)
+    ?'\nStock log: not in this backup — stock log on this phone will be kept ('+log.length+' entries)'
+    :'\nStock log entries: '+parsed.counts.stocklog+' (replaces stock log on this phone)';
+  const labourLine=(parsed.labourDays===null)
+    ?'\nDaily labour: not in this backup — labour on this phone will be kept ('+Object.keys(labourDays).length+' days)'
+    :'\nDaily labour: '+parsed.counts.labourDays+' days (replaces labour on this phone; labour is phone+backup only, not cloud)';
+  const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+' (including '+parsed.counts.materialLines+' material lines on works)'+whLine+logLine+billsLine+labourLine
     +'\n\nWorks/warehouse records not in the backup will be removed, including from the cloud. Export a backup first if unsure.';
   if(!confirm(msg)) return;
   const oldWorkIds=works.map(w=>String(w.id)), oldWhIds=wh.map(m=>String(m.id)), oldLogIds=log.map(l=>String(l.id));
-  works=parsed.works; wh=parsed.warehouse; log=parsed.stocklog;
+  works=parsed.works; if(parsed.warehouse!==null)wh=parsed.warehouse; if(parsed.stocklog!==null)log=parsed.stocklog;
   bills=applyBackupBills(bills,parsed.bills);
   if(parsed.bills!==null) saveBills();
+  labourDays=applyBackupLabour(labourDays,parsed.labourDays);
+  if(parsed.labourDays!==null) saveLabourDays();
   if(parsed.linemen){ defaultLinemen=parsed.linemen; localStorage.setItem('h_linemen',JSON.stringify(defaultLinemen)); }
   if(parsed.categories){ defaultCats=parsed.categories; localStorage.setItem('h_cats',JSON.stringify(defaultCats)); }
   if(window.saveLocalSafe){ saveLocalSafe('h_w',works); saveLocalSafe('h_wh',wh); saveLocalSafe('h_log',log); }
@@ -2684,16 +3143,17 @@ async function importBackupFile(e){
   if(document.getElementById('bills-ov')&&document.getElementById('bills-ov').classList.contains('on')) renderBills();
   if(cp==='home')rHome();
   if(cp==='fw'||cp==='sw')rW(cp);
+  if(cp==='mat')rMat();
   toast('📥 Backup loaded on this device. Syncing to cloud…','var(--fw)');
   let syncOk=true;
   if(window.fbSet&&window.fbDel){
     const newWorkIds=new Set(works.map(w=>String(w.id))), newWhIds=new Set(wh.map(m=>String(m.id))), newLogIds=new Set(log.map(l=>String(l.id)));
     for(const id of oldWorkIds) if(!newWorkIds.has(id)) syncOk=(await fbDel('works',id))&&syncOk;
-    for(const id of oldWhIds) if(!newWhIds.has(id)) syncOk=(await fbDel('warehouse',id))&&syncOk;
-    for(const id of oldLogIds) if(!newLogIds.has(id)) syncOk=(await fbDel('stocklog',id))&&syncOk;
+    if(parsed.warehouse!==null)for(const id of oldWhIds) if(!newWhIds.has(id)) syncOk=(await fbDel('warehouse',id))&&syncOk;
+    if(parsed.stocklog!==null)for(const id of oldLogIds) if(!newLogIds.has(id)) syncOk=(await fbDel('stocklog',id))&&syncOk;
     for(const w of works) syncOk=(await fbSet('works',w.id,w))&&syncOk;
-    for(const m of wh) syncOk=(await fbSet('warehouse',m.id,m))&&syncOk;
-    for(const l of log) syncOk=(await fbSet('stocklog',l.id,l))&&syncOk;
+    if(parsed.warehouse!==null)for(const m of wh) syncOk=(await fbSet('warehouse',m.id,m))&&syncOk;
+    if(parsed.stocklog!==null)for(const l of log) syncOk=(await fbSet('stocklog',l.id,l))&&syncOk;
   }
   toast(syncOk?'✅ Backup imported and synced.':'⚠️ Backup imported on this device, but cloud sync had errors. Check internet and import again.',
         syncOk?'var(--gr)':'var(--or)');
@@ -3284,7 +3744,7 @@ function cancelBillsImport(){
 }
 
 // ═══ TOAST ═══
-function toast(msg,col='var(--gr)'){const t=document.getElementById('toast');document.getElementById('tmsg').textContent=msg;document.getElementById('tdot').style.background=col;t.style.borderColor=col;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3200);}
+function toast(msg,col='var(--gr)'){const ub=document.getElementById('tundo');if(ub)ub.style.display='none';_toastUndoFn=null;const t=document.getElementById('toast');document.getElementById('tmsg').textContent=msg;document.getElementById('tdot').style.background=col;t.style.borderColor=col;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3200);}
 
 // ═══ INIT ═══
 refreshCats();
