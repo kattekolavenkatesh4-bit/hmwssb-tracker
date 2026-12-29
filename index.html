@@ -63,7 +63,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-h
 .fs:focus{border-color:var(--ac)}
 .vt{display:flex;background:var(--s);border:1px solid var(--bd);border-radius:7px;overflow:hidden}
 .vb{padding:7px 12px;cursor:pointer;border:none;background:none;color:var(--t3);transition:all .15s}.vb.on{background:var(--s2);color:var(--tx)}
-.tw{background:var(--s);border:1px solid var(--bd);border-radius:var(--r);overflow:hidden}.tw-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tw{background:var(--s);border:1px solid var(--bd);border-radius:var(--r);overflow:hidden}.tw-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
+.works-table{min-width:1040px}.works-table td{overflow-wrap:anywhere}.works-table td:nth-child(2){min-width:170px}.works-table td:nth-child(3){min-width:190px}.works-table td:nth-child(4),.works-table td:nth-child(5){min-width:120px}.works-table td:nth-child(6),.works-table td:nth-child(7),.works-table td:nth-child(8),.works-table td:nth-child(9),.works-table td:nth-child(10),.works-table td:nth-child(11){white-space:nowrap}
 table{width:100%;border-collapse:collapse;font-size:13px}
 thead tr{background:var(--s2);border-bottom:1px solid var(--bd)}
 th{padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;white-space:nowrap}
@@ -717,12 +718,15 @@ tbody tr:hover .ra{opacity:1}
   function startListeners() {
     _supabase.channel('public-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'works' }, payload => {
+        let worksChanged=false;
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const idx = works.findIndex(w => String(w.id) === payload.new.id);
-          if (idx !== -1) works[idx] = payload.new.data; else works.unshift(payload.new.data);
+          if (idx !== -1) { if (JSON.stringify(works[idx])!==JSON.stringify(payload.new.data)) { works[idx] = payload.new.data; worksChanged=true; } }
+          else { works.unshift(payload.new.data); worksChanged=true; }
         } else if (payload.eventType === 'DELETE') {
-          works = works.filter(w => String(w.id) !== payload.old.id);
+          const before=works.length; works = works.filter(w => String(w.id) !== payload.old.id); worksChanged=works.length!==before;
         }
+        if (!worksChanged) return; // own-save echo: do not rebuild list / reset horizontal scroll
         saveLocalSafe('h_w', works);
         if (cp === 'fw' || cp === 'sw') rW(cp); if (cp === 'home' && typeof rHome === 'function') rHome(); nc();
       })
@@ -2286,6 +2290,8 @@ function gl(g){if(!g||!g.trim())return '<span style="color:var(--t3);font-size:1
   const lmO=linemenList.map(l=>`<option${curLM===l?' selected':''}>${l}</option>`).join('');
   const mO=months.map(m=>`<option value="${m}"${curM===m?' selected':''}>${new Date(m+'-01').toLocaleString('default',{month:'long',year:'numeric'})}</option>`).join('');
   
+  const prevScrollEl=document.querySelector('#page-'+t+' .tw-scroll');
+  const prevScrollLeft=prevScrollEl?prevScrollEl.scrollLeft:0;
   let focusId = document.activeElement?.id;
   let cPos = document.activeElement?.selectionStart;
 
@@ -2307,8 +2313,13 @@ function gl(g){if(!g||!g.trim())return '<span style="color:var(--t3);font-size:1
 <select class="fs" id="fm-${t}" onchange="rW('${t}')"><option value="">All Months</option>${mO}</select>
 <div class="vt"><button class="btn bg" onclick="exportCSV('${t}')" style="font-size:12.5px;padding:7px 12px;margin-right:6px">📥 CSV</button><button class="vb ${vw[t]==='table'?'on':''}" id="vt-${t}" onclick="setV('${t}','table')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg></button><button class="vb ${vw[t]==='cards'?'on':''}" id="vc-${t}" onclick="setV('${t}','cards')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button></div>
 </div>
-${vw[t]==='table'?`<div class="tw"><div class="tw-scroll"><table><thead><tr><th>#</th><th onclick="sortW('${t}','name')" style="cursor:pointer">Work Name</th><th>Address</th><th onclick="sortW('${t}','area')" style="cursor:pointer">Area</th><th>Line Man</th><th>Location</th><th>Geo tag no</th><th>Photos</th><th>Status</th><th onclick="sortW('${t}','date')" style="cursor:pointer">Date</th><th>Actions</th></tr></thead><tbody>${trows}</tbody></table></div>${list.length===0?emp:''}</div>`:`<div class="cg">${list.length===0?emp:cards}</div>`}`;
+${vw[t]==='table'?`<div class="tw"><div class="tw-scroll" data-works-scroll="${t}"><table class="works-table"><thead><tr><th>#</th><th onclick="sortW('${t}','name')" style="cursor:pointer">Work Name</th><th>Address</th><th onclick="sortW('${t}','area')" style="cursor:pointer">Area</th><th>Line Man</th><th>Location</th><th>Geo tag no</th><th>Photos</th><th>Status</th><th onclick="sortW('${t}','date')" style="cursor:pointer">Date</th><th>Actions</th></tr></thead><tbody>${trows}</tbody></table></div>${list.length===0?emp:''}</div>`:`<div class="cg">${list.length===0?emp:cards}</div>`}`;
 
+  const newScrollEl=document.querySelector('#page-'+t+' .tw-scroll');
+  if (newScrollEl && prevScrollLeft>0) {
+    const maxLeft=Math.max(0,newScrollEl.scrollWidth-newScrollEl.clientWidth);
+    newScrollEl.scrollLeft=Math.min(prevScrollLeft,maxLeft);
+  }
   if (focusId && document.getElementById(focusId)) {
     const el = document.getElementById(focusId);
     el.focus();
