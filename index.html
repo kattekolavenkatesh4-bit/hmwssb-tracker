@@ -920,7 +920,7 @@ tbody tr:hover .ra{opacity:1}
   <span>📦 Material Usage — <span id="mph">All</span></span>
   <button class="btn bg" onclick="exportCSV('mat')" style="font-size:11.5px;padding:4px 8px">📥 Download CSV</button>
 </div>
-<div class="tw-scroll"><table><thead><tr><th>Material</th><th>Work</th><th>Type</th><th>Qty</th><th>Unit ₹</th><th>Total ₹</th></tr></thead><tbody id="mtb"></tbody></table></div>
+<div class="tw-scroll"><table><thead><tr><th>Material</th><th>Work</th><th>Type</th><th>Qty</th><th>Price ₹</th><th>Total ₹</th></tr></thead><tbody id="mtb"></tbody></table></div>
 <div id="memp" class="emp" style="display:none"><div class="ei">📦</div><div class="et">No data</div></div>
 </div>
 <div class="pc"><div style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:15px;margin-bottom:14px">Monthly Overview</div><div id="pbars"></div></div>
@@ -933,7 +933,6 @@ tbody tr:hover .ra{opacity:1}
 <div class="wlh"><div class="wlt">🏭 All Materials</div><button class="btn bp" style="font-size:12px;padding:5px 11px" onclick="openWIA()">+ New</button></div>
 <div class="wsr"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="wsrch" placeholder="Search materials…" oninput="rwl()"></div>
 <div style="padding:0 10px 6px;display:flex;gap:6px">
-<select class="fs" id="wcf" onchange="rwl()" style="font-size:11.5px;flex:1"><option value="">All</option><option>Pipes</option><option>Fittings</option><option>Valves</option><option>Meters</option><option>Chambers</option><option>Tools</option><option>Other</option></select>
 <select class="fs" id="wsf" onchange="rwl()" style="font-size:11.5px;flex:1"><option value="">All Stock</option><option value="low">🔴 Low</option><option value="out">⚫ Out</option><option value="ok">🟢 OK</option></select>
 </div>
 <div class="witems" id="wlist"></div>
@@ -948,7 +947,7 @@ tbody tr:hover .ra{opacity:1}
 <div id="wdet" style="display:none;flex:1;flex-direction:column;overflow:hidden">
 <div class="wdh">
 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-<div><div class="wdn" id="wdn">—</div><div class="wdm"><span class="chip" id="wdc"></span><span id="wds" style="color:var(--t3);font-size:12px"></span><span id="wdno" style="color:var(--t3);font-size:12px;font-style:italic"></span></div></div>
+<div><div class="wdn" id="wdn">—</div><div class="wdm"><span id="wdno" style="color:var(--t3);font-size:12px;font-style:italic"></span></div></div>
 <div style="display:flex;gap:8px;flex-shrink:0"><button class="btn bg" style="font-size:12px" onclick="openWIE()">✏️ Edit</button><button class="btn bRe" style="font-size:12px" onclick="delWI()">🗑</button></div>
 </div>
 </div>
@@ -1037,17 +1036,9 @@ tbody tr:hover .ra{opacity:1}
 <div class="modal" onclick="event.stopPropagation()" style="max-width:500px">
 <div class="mh"><div class="mt" id="wi-t">➕ Add Material</div><button class="mc" onclick="closeWIOv()">✕</button></div>
 <div class="mb"><div class="fg">
-<div class="fi s2"><label class="fl">Material Name</label><input type="text" class="fn" id="win" placeholder="e.g. GI Pipe 4 inch"></div>
-<div class="fi" style="position:relative" id="wic_drop">
-  <label class="fl">Category</label>
-  <input type="text" class="fs2" id="wic" placeholder="Type new or select..." autocomplete="off" onclick="toggleCatList()">
-  <div class="c-list" id="wic_list"></div>
-</div>
-<div class="fi"><label class="fl">Unit of Measure</label><select class="fs2" id="wiu"><option value="nos">nos (numbers)</option><option value="mtr">mtr (metres)</option><option value="kg">kg</option><option value="ltr">litres</option><option value="set">set</option><option value="box">box</option><option value="roll">roll</option></select></div>
+<div class="fi s2"><label class="fl">Material Name</label><input type="text" class="fn" id="win" placeholder="e.g. 20mm Pipe"></div>
 <div class="fi"><label class="fl">Opening Stock</label><input type="number" class="fn" id="wis" placeholder="0" min="0"></div>
-<div class="fi"><label class="fl">Min. Stock Level (alert below this)</label><input type="number" class="fn" id="wim" placeholder="e.g. 10" min="0"></div>
-<div class="fi"><label class="fl">Unit Purchase Price (₹)</label><input type="number" class="fn" id="wip" placeholder="0"></div>
-<div class="fi"><label class="fl">Supplier / Brand</label><input type="text" class="fn" id="wisp" placeholder="e.g. Finolex, Supreme"></div>
+<div class="fi"><label class="fl">Purchase Price (₹)</label><input type="number" class="fn" id="wip" placeholder="0"></div>
 <div class="fi s2"><label class="fl">Notes / Specifications</label><textarea class="fta" id="wino" placeholder="Size, grade, diameter…" rows="2"></textarea></div>
 </div></div>
 <div class="mf"><button class="btn bg" onclick="closeWIOv()">Cancel</button><button class="btn bp" onclick="saveWI()">Save Material</button></div>
@@ -1059,7 +1050,7 @@ tbody tr:hover .ra{opacity:1}
 <div class="mb">
 <div style="background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px 16px;margin-bottom:16px">
 <div style="font-weight:700;font-size:14px" id="txnmn">—</div>
-<div style="font-size:13px;color:var(--t3);margin-top:4px">Current stock: <b id="txncur" style="color:var(--fw);font-family:'Rajdhani',sans-serif;font-size:18px">0</b> <span id="txnmu"></span></div>
+<div style="font-size:13px;color:var(--t3);margin-top:4px">Current stock: <b id="txncur" style="color:var(--fw);font-family:'Rajdhani',sans-serif;font-size:18px">0</b></div>
 </div>
 <div class="fg" style="grid-template-columns:1fr">
 <div class="fi" id="txntr" style="display:none"><label class="fl">Transaction Type</label><div class="ttb"><button type="button" class="ttbn tt-in" id="tt-in" onclick="setTT('in')">📥 Stock In</button><button type="button" class="ttbn" id="tt-out" onclick="setTT('out')">📤 Remove</button><button type="button" class="ttbn" id="tt-adj" onclick="setTT('adj')">🔧 Correct</button></div></div>
@@ -1718,7 +1709,7 @@ function exportCSV(type) {
   } else if (type === 'mat') {
     const fw = mmo === 'all' ? works : works.filter(w => w.date?.startsWith(mmo));
     const allM = fw.flatMap(w => (w.materials||[]).map(m => ({...m, wn: w.name, wt: w.type})));
-    csv = "Material,Work,Type,Qty,Unit Price,Total\n";
+    csv = "Material,Work,Type,Qty,Price,Total\n";
     allM.forEach(m => {
       csv += `${esc(m.name)},${esc(m.wn)},${esc(m.wt)},${esc(m.qty)},${esc(m.cost)},${esc(m.qty*m.cost)}\n`;
     });
@@ -2352,7 +2343,7 @@ ${vw[t]==='table'?`<div class="tw"><div class="tw-scroll" data-works-scroll="${t
     if(el.setSelectionRange && cPos !== null) el.setSelectionRange(cPos, cPos);
   }
 }
-function nc(){const bb=document.getElementById('nc-bills');if(bb)bb.textContent=(typeof bills!=='undefined'?bills.length:0);const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<=m.min).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
+function nc(){const bb=document.getElementById('nc-bills');if(bb)bb.textContent=(typeof bills!=='undefined'?bills.length:0);const hb=document.getElementById('nc-home');if(hb)hb.textContent=works.filter(w=>w.status==='Geotag Pending').length;document.getElementById('nc-fw').textContent=works.filter(w=>w.type==='Freshwater').length;document.getElementById('nc-sw').textContent=works.filter(w=>w.type==='Sewerage').length;const lw=wh.filter(m=>m.stock<5).length;const b=document.getElementById('nc-wh');b.style.display=lw>0?'inline-flex':'none';b.textContent=lw;}
 
 // ═══ DETAIL PANEL ═══
 function openDP(id){
@@ -2472,10 +2463,11 @@ function stockDeltas(oldLines,newLines){
   return out;
 }
 function matLineCost(lines){ return normMatLines(lines).reduce((s,m)=>s+m.qty*m.cost,0); }
+// Low-stock alert is fixed: stock below 5 (5 itself is OK; 4 or less,
+// including 0 and negative, alerts). No per-item minimum level.
 function isLowStock(item){
   if(!item) return false;
-  const min=matNum(item.min);
-  return min>0 ? matNum(item.stock)<=min : matNum(item.stock)<=5;
+  return matNum(item.stock)<5;
 }
 // Applies deltas to whArr/logArr (mutates). Returns entries + warnings.
 function applyStockDeltas(whArr,logArr,deltas,workRef,dateStr,nidFn){
@@ -2646,9 +2638,9 @@ function runToastUndo(){
 function renderWmOptions(){
   const sel=document.getElementById('wmsel'); if(!sel)return;
   const q=(document.getElementById('wmsearch').value||'').trim().toLowerCase();
-  const items=wh.filter(m=>!q||String(m.name||'').toLowerCase().includes(q)||String(m.cat||'').toLowerCase().includes(q));
+  const items=wh.filter(m=>!q||String(m.name||'').toLowerCase().includes(q));
   sel.innerHTML=items.length
-    ? items.map(m=>'<option value="'+escH(m.id)+'">'+escH(m.name)+' — '+escH(m.stock)+' '+escH(m.unit||'')+' in stock · ₹'+escH(m.price)+'/'+escH(m.unit||'')+'</option>').join('')
+    ? items.map(m=>'<option value="'+escH(m.id)+'">'+escH(m.name)+' — '+escH(m.stock)+' in stock · ₹'+escH(m.price)+'</option>').join('')
     : '<option value="">No warehouse materials found — add in Warehouse first</option>';
 }
 function renderWmLines(){
@@ -2658,9 +2650,8 @@ function renderWmLines(){
     '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--bd);flex-wrap:wrap">'
     +'<span style="flex:1;min-width:140px;font-size:13.5px;font-weight:600">'+escH(m.name)
     +(m.matId==null?' <span style="color:var(--t3);font-weight:400">(old entry — no stock link)</span>':'')
-    +'<br><span style="color:var(--t3);font-weight:400;font-size:12px">₹'+escH(Number(m.cost).toLocaleString('en-IN'))+'/'+escH(m.unit||'unit')+'</span></span>'
+    +'<br><span style="color:var(--t3);font-weight:400;font-size:12px">₹'+escH(Number(m.cost).toLocaleString('en-IN'))+'</span></span>'
     +'<input type="number" class="fn" min="0" step="any" value="'+escH(m.qty)+'" style="width:78px;flex:none" onchange="setWmQty('+i+',this.value)" aria-label="Quantity">'
-    +'<span style="font-size:12.5px;color:var(--t3)">'+escH(m.unit||'')+'</span>'
     +'<b style="min-width:74px;text-align:right">₹'+escH(Math.round(m.qty*m.cost).toLocaleString('en-IN'))+'</b>'
     +'<button type="button" class="btn bRe" style="font-size:12px;padding:5px 9px" onclick="removeWmLine('+i+')">✕</button></div>'
   ).join('');
@@ -2676,7 +2667,7 @@ function addWmLine(){
   if(!qty||qty<=0){ toast('⚠️ Enter a quantity greater than 0.','var(--or)'); return; }
   const ex=tml.find(m=>String(m.matId)===String(item.id));
   if(ex){ ex.qty=Math.round((ex.qty+qty)*1000)/1000; }
-  else tml.push({matId:item.id,name:item.name,qty:qty,unit:item.unit||'',cost:matNum(item.price)});
+  else tml.push({matId:item.id,name:item.name,qty:qty,unit:'',cost:matNum(item.price)});
   document.getElementById('wmqty').value='';
   renderWmLines();
 }
@@ -2818,7 +2809,7 @@ function saveW(){
   const short=insufficientStock(wh,deltas);
   if(short.length){
     const lines=short.map(x=>x.item
-      ? '• '+x.item.name+': need '+x.need+' '+(x.item.unit||'')+', only '+x.have+' in stock'
+      ? '• '+x.item.name+': need '+x.need+', only '+x.have+' in stock'
       : '• A material on this work is no longer in the warehouse list').join('\n');
     if(!confirm('⚠️ Not enough warehouse stock:\n\n'+lines+'\n\nSave anyway? Stock will go negative for short items (use this only if material was bought outside).')) return;
   }
@@ -2847,7 +2838,7 @@ function saveW(){
     if(cp==='home')rHome();
     if(cp==='mat')rMat();
     nc();
-    const lowMsg=applied.low.length?(' ⚠️ Low stock: '+applied.low.map(m=>m.name+' ('+m.stock+' '+(m.unit||'')+' left)').join(', ')):'';
+    const lowMsg=applied.low.length?(' ⚠️ Low stock: '+applied.low.map(m=>m.name+' ('+m.stock+' left)').join(', ')):'';
     const labCount=isLabourDate(workDate)?worksOnDate(works,workDate).length:0;
     const labMsg=(labAmt>0&&labCount>0)?(' 👷 Labour '+fmtRs(labAmt)+' split among '+labCount+' work'+(labCount===1?'':'s')+' ('+fmtRs(round2(labAmt/labCount))+' each).'):'';
     const baseMsg=(wasEdit?'Work updated!':'✅ Work added!')+(deltas.length?' Stock adjusted.':'')+labMsg+lowMsg;
@@ -3140,25 +3131,22 @@ function rMat(){
 function pickMM(m){mmo=m;rMat();}
 
 // ═══ WAREHOUSE ═══
-const CE={Pipes:'🪠',Fittings:'🔧',Valves:'🚰',Meters:'📊',Chambers:'🏗️',Tools:'🛠️',Other:'📦'};
-function sSt(m){if(m.stock===0)return{cls:'pill pgr',label:'⚫ Out of Stock',col:'var(--t3)'};if(m.stock<=m.min)return{cls:'pill pr',label:'🔴 Low Stock',col:'var(--re)'};return{cls:'pill pg',label:'🟢 In Stock',col:'var(--gr)'};}
+function sSt(m){if(m.stock<=0)return{cls:'pill pgr',label:'⚫ Out of Stock',col:'var(--t3)'};if(m.stock<5)return{cls:'pill pr',label:'🔴 Low Stock',col:'var(--re)'};return{cls:'pill pg',label:'🟢 In Stock',col:'var(--gr)'};}
 
 function rwl(){
   const q=(document.getElementById('wsrch')?.value||'').toLowerCase();
-  const cat=document.getElementById('wcf')?.value||'';
   const sf=document.getElementById('wsf')?.value||'';
   const items=wh.filter(m=>{
-    if(q&&!m.name.toLowerCase().includes(q)&&!m.cat.toLowerCase().includes(q))return false;
-    if(cat&&m.cat!==cat)return false;
-    if(sf==='low'&&!(m.stock>0&&m.stock<=m.min))return false;
-    if(sf==='out'&&m.stock!==0)return false;
-    if(sf==='ok'&&!(m.stock>m.min))return false;
+    if(q&&!String(m.name||'').toLowerCase().includes(q))return false;
+    if(sf==='low'&&!(m.stock>0&&m.stock<5))return false;
+    if(sf==='out'&&m.stock>0)return false;
+    if(sf==='ok'&&!(m.stock>=5))return false;
     return true;
   });
   const el=document.getElementById('wlist');
   if(!items.length){el.innerHTML='<div class="emp" style="padding:30px"><div class="ei">📦</div><div class="et">No materials</div></div>';return;}
   const ss=sSt;
-  el.innerHTML=items.map(m=>{const s=ss(m);return`<div class="wi ${selWh===m.id?'on':''}" onclick="rWhDet(${m.id})"><div class="wii" style="background:${m.stock<=m.min?'rgba(239,68,68,.1)':'var(--s2)'}">${CE[m.cat]||'📦'}</div><div class="win"><div class="wn">${m.name}</div><div class="wcat">${m.cat} · ₹${m.price}/${m.unit}</div></div><div class="wq"><div class="wqn" style="color:${s.col}">${m.stock}</div><div class="wqu">${m.unit}</div></div>${m.stock<=m.min?'<div class="ld"></div>':''}</div>`;}).join('');
+  el.innerHTML=items.map(m=>{const s=ss(m);return`<div class="wi ${selWh===m.id?'on':''}" onclick="rWhDet(${m.id})"><div class="wii" style="background:${m.stock<5?'rgba(239,68,68,.1)':'var(--s2)'}">📦</div><div class="win"><div class="wn">${m.name}</div><div class="wcat">₹${m.price}</div></div><div class="wq"><div class="wqn" style="color:${s.col}">${m.stock}</div></div>${m.stock<5?'<div class="ld"></div>':''}</div>`;}).join('');
 }
 
 function rWhDet(id){
@@ -3167,12 +3155,10 @@ function rWhDet(id){
   document.getElementById('wer').style.display='none';
   const wd=document.getElementById('wdet');wd.style.display='flex';
   document.getElementById('wdn').textContent=m.name;
-  document.getElementById('wdc').textContent=(CE[m.cat]||'')+ ' '+m.cat;
-  document.getElementById('wds').textContent=m.supplier?'Supplier: '+m.supplier:'';
   document.getElementById('wdno').textContent=m.notes||'';
   const s=sSt(m);
-  const pct=m.min>0?Math.min(100,Math.round(m.stock/m.min*100)):100;
-  const bc=m.stock===0?'var(--t3)':m.stock<=m.min?'var(--re)':'var(--gr)';
+  const pct=Math.max(0,Math.min(100,Math.round(m.stock/5*100)));
+  const bc=m.stock<=0?'var(--t3)':m.stock<5?'var(--re)':'var(--gr)';
   const logs=log.filter(l=>l.matId===id);
   const totIn=logs.filter(l=>l.qty>0).reduce((s,l)=>s+l.qty,0);
   const totOut=logs.filter(l=>l.qty<0).reduce((s,l)=>s+Math.abs(l.qty),0);
@@ -3182,9 +3168,9 @@ function rWhDet(id){
   document.getElementById('wdb').innerHTML=`
 <div class="stbig">
   <div class="stnum" style="color:${s.col}">${m.stock}</div>
-  <div class="stunit">${m.unit} in stock</div>
+  <div class="stunit">in stock</div>
   <div class="stbar"><div class="stbf" style="width:${Math.min(pct,100)}%;background:${bc}"></div></div>
-  <div class="stmin">${m.min>0?'Min. level: '+m.min+' '+m.unit+' · '+pct+'% of minimum':'No minimum level set'}</div>
+  <div class="stmin">${m.stock<5?'⚠️ Below 5 — reorder':'Low-stock alert below 5'}</div>
   <div class="stst"><span class="${s.cls}">${s.label}</span></div>
 </div>
 <div class="acts">
@@ -3195,18 +3181,18 @@ function rWhDet(id){
 <div style="margin-bottom:8px" class="stl">Quick Add</div>
 <div class="qr">${[1,5,10,25,50].map(n=>`<button class="qb" onclick="qAdd(${m.id},${n})">+${n}</button>`).join('')}<button class="qb qm" onclick="qRem(${m.id})">−1</button></div>
 <div class="srow" style="grid-template-columns:repeat(3,1fr);margin-bottom:22px">
-  <div class="sc c3"><div class="sl">Stock Value</div><div class="sv" style="font-size:18px;color:var(--gr)">₹${(m.stock*m.price).toLocaleString('en-IN')}</div><div class="ss">₹${m.price}/${m.unit}</div></div>
-  <div class="sc c1"><div class="sl">Total Received</div><div class="sv" style="font-size:18px">${totIn} ${m.unit}</div><div class="ss">All stock-ins</div></div>
-  <div class="sc c5"><div class="sl">Total Used</div><div class="sv" style="font-size:18px;color:var(--re)">${totOut} ${m.unit}</div><div class="ss">All deductions</div></div>
+  <div class="sc c3"><div class="sl">Stock Value</div><div class="sv" style="font-size:18px;color:var(--gr)">₹${(m.stock*m.price).toLocaleString('en-IN')}</div><div class="ss">₹${m.price}</div></div>
+  <div class="sc c1"><div class="sl">Total Received</div><div class="sv" style="font-size:18px">${totIn}</div><div class="ss">All stock-ins</div></div>
+  <div class="sc c5"><div class="sl">Total Used</div><div class="sv" style="font-size:18px;color:var(--re)">${totOut}</div><div class="ss">All deductions</div></div>
 </div>
 <div class="stl">Stock Movement History</div>
-${txns.length===0?'<div class="emp" style="padding:30px"><div class="ei">📋</div><div class="et">No movements yet</div></div>':`<div class="tl">${txns.slice(0,30).map(l=>`<div class="ti"><div class="tio ${l.type}">${tIcon[l.type]||'📋'}</div><div class="tin"><div class="tw2">${tLabel[l.type]||l.type}${l.note?' — '+l.note:''}</div><div class="tsb">${l.ref?'Ref: '+l.ref+' · ':''}Balance after: ${l.balance} ${m.unit}</div></div><div class="td2">${l.date?new Date(l.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short'}):'—'}</div><div class="tq ${l.qty>0?'p':'m'}">${l.qty>0?'+':''}${l.qty}</div></div>`).join('')}</div>`}`;
+${txns.length===0?'<div class="emp" style="padding:30px"><div class="ei">📋</div><div class="et">No movements yet</div></div>':`<div class="tl">${txns.slice(0,30).map(l=>`<div class="ti"><div class="tio ${l.type}">${tIcon[l.type]||'📋'}</div><div class="tin"><div class="tw2">${tLabel[l.type]||l.type}${l.note?' — '+l.note:''}</div><div class="tsb">${l.ref?'Ref: '+l.ref+' · ':''}Balance after: ${l.balance}</div></div><div class="td2">${l.date?new Date(l.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short'}):'—'}</div><div class="tq ${l.qty>0?'p':'m'}">${l.qty>0?'+':''}${l.qty}</div></div>`).join('')}</div>`}`;
 }
 
 function rwAlert(){
-  const low=wh.filter(m=>m.stock<=m.min);
+  const low=wh.filter(m=>m.stock<5);
   const bar=document.getElementById('wal');
-  if(low.length>0){bar.classList.add('on');document.getElementById('wal-txt').innerHTML='<b>'+low.length+' material'+(low.length>1?'s':'')+' need reorder:</b> '+low.slice(0,4).map(m=>m.name+' ('+m.stock+' '+m.unit+')').join(', ')+(low.length>4?' +more':'');}
+  if(low.length>0){bar.classList.add('on');document.getElementById('wal-txt').innerHTML='<b>'+low.length+' material'+(low.length>1?'s':'')+' need reorder:</b> '+low.slice(0,4).map(m=>m.name+' ('+m.stock+')').join(', ')+(low.length>4?' +more':'');}
   else bar.classList.remove('on');
 }
 
@@ -3221,7 +3207,7 @@ function qAdd(id,n){
   }
   if(window.fbSet){fbSet('warehouse',m.id,m);fbSet('stocklog',entry.id,entry);}
   rWhDet(id);rwl();rwAlert();nc();
-  toast('+'+n+' '+m.unit+' added to '+m.name,'var(--gr)');
+  toast('+'+n+' added to '+m.name,'var(--gr)');
 }
 
 function qRem(id){
@@ -3238,74 +3224,31 @@ function qRem(id){
   toast('−1 removed from '+m.name,'var(--or)');
 }
 
-// Global list of categories that persists
+// Legacy category list kept only so old backups/data round-trip silently; no category UI.
 let defaultCats = JSON.parse(localStorage.getItem('h_cats')) || ['Chambers','Fittings','Meters','Other','Pipes','Tools','Valves'];
 
-function refreshCats(){
-  const usedCats = wh.map(m=>m.cat);
-  let allCats = [...new Set([...defaultCats, ...usedCats])].filter(Boolean).sort();
-  
-  const wcf = document.getElementById('wcf');
-  if(wcf) {
-    const vF = wcf.value;
-    wcf.innerHTML = '<option value="">All Categories</option>' + allCats.map(c => `<option>${c}</option>`).join('');
-    wcf.value = vF;
-  }
-  
-  const list = document.getElementById('wic_list');
-  if(list) {
-    list.innerHTML = allCats.map(c => {
-       const inUse = usedCats.includes(c);
-       return `<div class="c-item" onclick="selectCat('${c}')">
-                 <span>${c}</span>
-                 <span class="c-del" onclick="delCat('${c}', event)" title="${inUse ? 'Cannot delete: Currently assigned to a material' : 'Delete category'}">${inUse ? '' : '✕'}</span>
-               </div>`;
-    }).join('');
-  }
-}
+function openWIA(){eWhId=null;document.getElementById('wi-t').textContent='➕ Add New Material';['win','wis','wip','wino'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});document.getElementById('wi-ov').classList.add('on');}
 
-function toggleCatList() { document.getElementById('wic_list').classList.toggle('show'); }
-function selectCat(val) { document.getElementById('wic').value = val; document.getElementById('wic_list').classList.remove('show'); }
-function delCat(val, e) {
-  e.stopPropagation();
-  if(wh.some(m => m.cat === val)) { toast('Cannot delete: Category is in use!', 'var(--or)'); return; }
-  defaultCats = defaultCats.filter(c => c !== val);
-  localStorage.setItem('h_cats', JSON.stringify(defaultCats));
-  refreshCats();
-  toast('Category deleted', 'var(--re)');
-}
-document.addEventListener('click', e => {
-  const drop = document.getElementById('wic_drop');
-  if(drop && !drop.contains(e.target)) {
-    const list = document.getElementById('wic_list');
-    if(list) list.classList.remove('show');
-  }
-});
-
-function openWIA(){eWhId=null;document.getElementById('wi-t').textContent='➕ Add New Material';['win','wis','wim','wip','wisp','wino','wic'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});refreshCats();document.getElementById('wic').value='Pipes';document.getElementById('wiu').value='nos';const list=document.getElementById('wic_list');if(list)list.classList.remove('show');document.getElementById('wi-ov').classList.add('on');}
-
-function openWIE(){const m=wh.find(x=>x.id===selWh);if(!m)return;eWhId=m.id;document.getElementById('wi-t').textContent='✏️ Edit Material';refreshCats();document.getElementById('win').value=m.name;document.getElementById('wic').value=m.cat;document.getElementById('wiu').value=m.unit;document.getElementById('wis').value=m.stock;document.getElementById('wim').value=m.min;document.getElementById('wip').value=m.price;document.getElementById('wisp').value=m.supplier||'';document.getElementById('wino').value=m.notes||'';const list=document.getElementById('wic_list');if(list)list.classList.remove('show');document.getElementById('wi-ov').classList.add('on');}
+function openWIE(){const m=wh.find(x=>x.id===selWh);if(!m)return;eWhId=m.id;document.getElementById('wi-t').textContent='✏️ Edit Material';document.getElementById('win').value=m.name;document.getElementById('wis').value=m.stock;document.getElementById('wip').value=m.price;document.getElementById('wino').value=m.notes||'';document.getElementById('wi-ov').classList.add('on');}
 
 function closeWIOv(e){if(e&&e.target!==document.getElementById('wi-ov'))return;document.getElementById('wi-ov').classList.remove('on');eWhId=null;}
 
 function saveWI(){
   const name=document.getElementById('win').value.trim();
-  const cat=document.getElementById('wic').value.trim();
-
-  if(cat && !defaultCats.includes(cat)) {
-      defaultCats.push(cat);
-      localStorage.setItem('h_cats', JSON.stringify(defaultCats));
-  }
+  const _oldWh=eWhId?wh.find(x=>x.id===eWhId):null;
+  // Legacy fields (category/unit/min/supplier) preserved silently on edit,
+  // never shown or asked; new items save with empty values.
+  const cat=_oldWh?(_oldWh.cat||''):'';
 
   const stock=Number(document.getElementById('wis').value)||0;
   const wasEdit=!!eWhId;
-  const d={id:eWhId||nid(),name,cat:cat,unit:document.getElementById('wiu').value,stock,min:Number(document.getElementById('wim').value)||0,price:Number(document.getElementById('wip').value)||0,supplier:document.getElementById('wisp').value.trim(),notes:document.getElementById('wino').value.trim()};
+  const d={id:eWhId||nid(),name,cat:cat,unit:_oldWh?(_oldWh.unit||''):'',stock,min:_oldWh?(Number(_oldWh.min)||0):0,price:Number(document.getElementById('wip').value)||0,supplier:_oldWh?(_oldWh.supplier||''):'',notes:document.getElementById('wino').value.trim()};
   if(eWhId){const i=wh.findIndex(x=>x.id===eWhId);if(i!==-1)wh[i]=d;}else{wh.push(d);if(stock>0){const entry={id:nid(),matId:d.id,type:'in',qty:stock,balance:stock,date:new Date().toISOString().slice(0,10),ref:'Opening',note:'Initial entry'};log.push(entry);if(window.saveLocalSafe){window.saveLocalSafe('h_log',log);}if(window.fbSet)fbSet('stocklog',entry.id,entry);}}
   
   if(window.saveLocalSafe) window.saveLocalSafe('h_wh', wh);
   if(window.fbSet) fbSet('warehouse',d.id,d);
   document.getElementById('wi-ov').classList.remove('on');
-  eWhId=null; refreshCats(); rwl(); rwAlert(); nc();
+  eWhId=null; rwl(); rwAlert(); nc();
   selWh=d.id; rWhDet(d.id);
   toast(wasEdit?'Material updated!':'✅ Material added!');
 }
@@ -3330,13 +3273,13 @@ function delWI(){
   rwl();rwAlert();nc();toast('Deleted.');
 }
 
-function openTxn(type){const m=wh.find(x=>x.id===selWh);if(!m)return;txnT=type;document.getElementById('txnmn').textContent=m.name;document.getElementById('txncur').textContent=m.stock;document.getElementById('txnmu').textContent=m.unit;document.getElementById('txnd').value=new Date().toISOString().slice(0,10);['txnq','txns','txnr','txnno'].forEach(id=>document.getElementById(id).value='');document.getElementById('txntr').style.display='none';document.getElementById('txnqg').style.display=type==='adj'?'none':'flex';document.getElementById('txnsg').style.display=type==='adj'?'flex':'none';const tt={in:'📥 Add Stock to Warehouse',out:'📤 Remove Stock from Warehouse',adj:'🔧 Correct / Adjust Stock Count'};const tbl={in:'Add to Stock',out:'Remove from Stock',adj:'Save Correction'};document.getElementById('txnt').textContent=tt[type];document.getElementById('txnsb').textContent=tbl[type];document.getElementById('txnql').textContent=type==='in'?'Quantity to Add':'Quantity to Remove';document.getElementById('txn-ov').classList.add('on');}
+function openTxn(type){const m=wh.find(x=>x.id===selWh);if(!m)return;txnT=type;document.getElementById('txnmn').textContent=m.name;document.getElementById('txncur').textContent=m.stock;document.getElementById('txnd').value=new Date().toISOString().slice(0,10);['txnq','txns','txnr','txnno'].forEach(id=>document.getElementById(id).value='');document.getElementById('txntr').style.display='none';document.getElementById('txnqg').style.display=type==='adj'?'none':'flex';document.getElementById('txnsg').style.display=type==='adj'?'flex':'none';const tt={in:'📥 Add Stock to Warehouse',out:'📤 Remove Stock from Warehouse',adj:'🔧 Correct / Adjust Stock Count'};const tbl={in:'Add to Stock',out:'Remove from Stock',adj:'Save Correction'};document.getElementById('txnt').textContent=tt[type];document.getElementById('txnsb').textContent=tbl[type];document.getElementById('txnql').textContent=type==='in'?'Quantity to Add':'Quantity to Remove';document.getElementById('txn-ov').classList.add('on');}
 
 function closeTxnOv(e){if(e&&e.target!==document.getElementById('txn-ov'))return;document.getElementById('txn-ov').classList.remove('on');}
 
 function setTT(t){txnT=t;['in','out','adj'].forEach(x=>{document.getElementById('tt-'+x).className='ttbn'+(t===x?' tt-'+t:'');});document.getElementById('txnqg').style.display=t==='adj'?'none':'flex';document.getElementById('txnsg').style.display=t==='adj'?'flex':'none';document.getElementById('txnql').textContent=t==='in'?'Quantity to Add':'Quantity to Remove';}
 
-function saveTxn(){const m=wh.find(x=>x.id===selWh);if(!m)return;const date=document.getElementById('txnd').value||new Date().toISOString().slice(0,10);const ref=document.getElementById('txnr').value.trim();const note=document.getElementById('txnno').value.trim();let change=0,ns=m.stock;if(txnT==='adj'){const sv=Number(document.getElementById('txns').value);if(isNaN(sv)||sv<0){toast('Enter valid count!','var(--re)');return;}change=sv-m.stock;ns=sv;}else{const qty=Number(document.getElementById('txnq').value);if(!qty||qty<=0){toast('Enter valid quantity!','var(--re)');return;}if(txnT==='out'&&qty>m.stock){toast('Only '+m.stock+' '+m.unit+' available!','var(--re)');return;}change=txnT==='in'?qty:-qty;ns=m.stock+change;}m.stock=ns;log.push({id:nid(),matId:m.id,type:txnT==='adj'?'adj':txnT==='in'?'in':'out',qty:change,balance:ns,date,ref,note});
+function saveTxn(){const m=wh.find(x=>x.id===selWh);if(!m)return;const date=document.getElementById('txnd').value||new Date().toISOString().slice(0,10);const ref=document.getElementById('txnr').value.trim();const note=document.getElementById('txnno').value.trim();let change=0,ns=m.stock;if(txnT==='adj'){const sv=Number(document.getElementById('txns').value);if(isNaN(sv)||sv<0){toast('Enter valid count!','var(--re)');return;}change=sv-m.stock;ns=sv;}else{const qty=Number(document.getElementById('txnq').value);if(!qty||qty<=0){toast('Enter valid quantity!','var(--re)');return;}if(txnT==='out'&&qty>m.stock){toast('Only '+m.stock+' available!','var(--re)');return;}change=txnT==='in'?qty:-qty;ns=m.stock+change;}m.stock=ns;log.push({id:nid(),matId:m.id,type:txnT==='adj'?'adj':txnT==='in'?'in':'out',qty:change,balance:ns,date,ref,note});
   
   if(window.saveLocalSafe) {
       window.saveLocalSafe('h_wh', wh);
@@ -3347,7 +3290,7 @@ function saveTxn(){const m=wh.find(x=>x.id===selWh);if(!m)return;const date=docu
     fbSet('stocklog',log[log.length-1].id,log[log.length-1]);
   }
   document.getElementById('txn-ov').classList.remove('on');
-  rWhDet(m.id);rwl();rwAlert();nc();if(m.stock<=m.min&&m.min>0)toast('⚠️ Low stock: '+m.name+' ('+m.stock+' '+m.unit+')','var(--or)');else toast('✅ '+m.name+': now '+ns+' '+m.unit,'var(--gr)');
+  rWhDet(m.id);rwl();rwAlert();nc();if(m.stock<5)toast('⚠️ Low stock: '+m.name+' ('+m.stock+')','var(--or)');else toast('✅ '+m.name+': now '+ns,'var(--gr)');
 }
 
 
@@ -3359,7 +3302,7 @@ function rHome(){
   const cnt=st=>works.filter(w=>w.status===st).length;
   const todays=works.filter(w=>w.date===today);
   const pending=works.filter(w=>w.status==='Geotag Pending').slice().sort((a,b)=>{const la=String(a.lineman||'').trim(),lb=String(b.lineman||'').trim();if(!la&&lb)return 1;if(la&&!lb)return -1;const c=la.localeCompare(lb);if(c)return c;return String(a.date||'9999-12-31').localeCompare(String(b.date||'9999-12-31'));});
-  const low=wh.filter(m=>m.stock<=m.min);
+  const low=wh.filter(m=>m.stock<5);
   const monthFin=financeSummary(works.filter(w=>(w.date||'').startsWith(month)),works,labourDays);
   const rowHtml=(w,action)=>'<div class="dash-row" onclick="'+action+'('+w.id+')"><div><div style="font-weight:600;font-size:14px">'+escH(w.name||'Untitled work')+'</div>'
     +'<div style="font-size:12px;color:var(--t3)">'+escH(w.type||'')+' · '+escH(w.area||'—')+(w.lineman?' · 👷 '+escH(w.lineman):'')+' · 📷 '+photoCount(w)+'</div></div>'
@@ -3397,7 +3340,7 @@ function rHome(){
     +'<div class="dash-card"><h3>📋 Today\'s Works ('+todays.length+')</h3>'
     +(todays.length?todays.map(w=>rowHtml(w,'openDP')).join(''):'<div style="color:var(--t3);font-size:13px">No works recorded for today yet.</div>')
     +'</div>'
-    +(low.length?'<div class="dash-card"><h3>⚠️ Low Stock</h3>'+low.slice(0,10).map(m=>'<div class="dash-row" onclick="gp(\'wh\')"><span>'+escH(m.name)+'</span><b style="color:var(--re)">'+escH(m.stock)+' '+escH(m.unit||'')+'</b></div>').join('')+'</div>':'');
+    +(low.length?'<div class="dash-card"><h3>⚠️ Low Stock</h3>'+low.slice(0,10).map(m=>'<div class="dash-row" onclick="gp(\'wh\')"><span>'+escH(m.name)+'</span><b style="color:var(--re)">'+escH(m.stock)+'</b></div>').join('')+'</div>':'');
 }
 
 // ═══ PHASE 1: DAILY REPORT (print / save as PDF) ═══
@@ -3516,7 +3459,7 @@ async function importBackupFile(e){
   if(parsed.linemen){ defaultLinemen=parsed.linemen; localStorage.setItem('h_linemen',JSON.stringify(defaultLinemen)); }
   if(parsed.categories){ defaultCats=parsed.categories; localStorage.setItem('h_cats',JSON.stringify(defaultCats)); }
   if(window.saveLocalSafe){ saveLocalSafe('h_w',works); saveLocalSafe('h_wh',wh); saveLocalSafe('h_log',log); }
-  refreshCats(); nc();
+  nc();
   if(document.getElementById('bills-ov')&&document.getElementById('bills-ov').classList.contains('on')) renderBills();
   if(cp==='home')rHome();
   if(cp==='fw'||cp==='sw')rW(cp);
@@ -4126,7 +4069,6 @@ function cancelBillsImport(){
 function toast(msg,col='var(--gr)'){const ub=document.getElementById('tundo');if(ub)ub.style.display='none';_toastUndoFn=null;const t=document.getElementById('toast');document.getElementById('tmsg').textContent=msg;document.getElementById('tdot').style.background=col;t.style.borderColor=col;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3200);}
 
 // ═══ INIT ═══
-refreshCats();
 gp('home');
 </script>
 </body>
