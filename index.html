@@ -368,6 +368,18 @@ tbody tr:hover .ra{opacity:1}
 .bill-import-preview{display:none;background:rgba(31,111,235,.1);border:1px solid rgba(31,111,235,.4);border-radius:8px;padding:12px;font-size:13px;line-height:1.6;margin-bottom:14px;overflow-wrap:anywhere}
 .bill-import-preview .btn{min-height:44px;justify-content:center}
 @media(max-width:560px){.bill-actions .btn{min-width:calc(50% - 4px)}.bill-filters{grid-template-columns:1fr 1fr}.bill-missing-row .btn{width:100%}}
+
+/* LOGIN GATE */
+#auth-gate{position:fixed;inset:0;z-index:9999;background:var(--bg,#0d1117);display:none;align-items:center;justify-content:center;padding:18px}
+#auth-gate.on{display:flex}
+.auth-card{width:100%;max-width:400px;background:var(--s,#161b22);border:1px solid var(--bd,#30363d);border-radius:16px;padding:24px}
+.auth-card h1{font-size:21px;margin:0 0 4px}.auth-card .auth-sub{color:var(--t3,#8b949e);font-size:13.5px;line-height:1.5;margin:0 0 16px}
+.auth-card label{display:block;font-size:12px;font-weight:700;color:var(--t3,#8b949e);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.5px}
+.auth-card input{width:100%;box-sizing:border-box;padding:13px;border:1px solid var(--bd,#30363d);border-radius:10px;font-size:16px;background:var(--bg,#0d1117);color:inherit}
+.auth-card button{width:100%;padding:13px;border:0;border-radius:10px;font-size:15.5px;font-weight:700;cursor:pointer;margin-top:16px;background:var(--gr,#22c55e);color:#fff}
+.auth-card button.ghost{background:transparent;color:var(--t3,#8b949e);border:1px solid var(--bd,#30363d);margin-top:9px;font-weight:600}
+#auth-msg{font-size:13.5px;line-height:1.55;margin-top:13px;display:none}
+#auth-msg.err{color:var(--re,#ef4444);display:block}#auth-msg.ok{color:var(--gr,#22c55e);display:block}#auth-msg.warn{color:var(--or,#f97316);display:block}
 </style>
 
 <!-- SUPABASE INTEGRATION -->
@@ -376,7 +388,278 @@ tbody tr:hover .ra{opacity:1}
   const supabaseUrl = 'https://sgvvklhnosvrfpknnnjg.supabase.co';
   const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNndnZrbGhub3N2cmZwa25ubmpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1MjY1ODYsImV4cCI6MjEwMDEwMjU4Nn0.bcNP81qU43KOFmzxMtetpDrgN284IOLeVyo9V9VlQe8';
   
-  const _supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+  const _supabase = (window.supabase&&window.supabase.createClient)?window.supabase.createClient(supabaseUrl, supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
+
+  // ═══ LOGIN + SAFE SYNC (bills & daily labour) ═══
+  // Single-user app: Venki's account is created in the Supabase dashboard
+  // (Authentication > Users); this UI only signs in — no public sign-up.
+  // Database rules (RLS, see supabase-login-sync.sql) make the login real:
+  // only rows with owner_id = the logged-in user can be read or changed.
+  let _authUser=null, _authStarted=false, _offlineContinue=false, _cloudTablesMissing=false;
+  const AUTH_CACHE_KEY='h_auth_cache'; // {email,lastOk} — lets a previously logged-in phone open offline in the field
+  function authCache(){ try{ return JSON.parse(localStorage.getItem(AUTH_CACHE_KEY)||'null'); }catch(e){ return null; } }
+  // Pure gate decision (unit-tested): setup | app | offline-app | gate
+  function authGateDecision(o){
+    if(!o.configured) return 'setup';
+    if(o.hasSession) return 'app';
+    if(!o.online && o.cached) return 'offline-app';
+    return 'gate';
+  }
+  window.authGateDecision=authGateDecision;
+  function tsOf(v){ const t=Date.parse(v||''); return isFinite(t)?t:0; }
+  // Pure merge: local bills + cloud rows {id,data,updated_at,deleted} + local
+  // tombstones {id:deletedAtISO}. Newer updatedAt wins; empty cloud never wipes local.
+  function mergeBills(localBills,cloudRows,localDeleted){
+    const byId=new Map(), tomb=Object.assign({},localDeleted||{});
+    for(const b of (localBills||[])) if(b&&b.id!=null) byId.set(String(b.id),b);
+    for(const row of (cloudRows||[])){
+      if(!row||row.id==null) continue;
+      const id=String(row.id), rowTs=tsOf(row.updated_at);
+      if(row.deleted){ if(rowTs>=tsOf(tomb[id])) tomb[id]=row.updated_at; continue; }
+      const cur=byId.get(id);
+      if(!cur||rowTs>tsOf(cur.updatedAt)){ if(row.data&&typeof row.data==='object') byId.set(id,row.data); }
+    }
+    for(const id of Object.keys(tomb)){
+      const cur=byId.get(id);
+      if(cur&&tsOf(tomb[id])>=tsOf(cur.updatedAt)) byId.delete(id);
+      else if(cur) delete tomb[id]; // bill edited after deletion — it lives
+    }
+    return {bills:Array.from(byId.values()),deleted:tomb};
+  }
+  window.mergeBills=mergeBills;
+  // Pure merge: labourDays {date:total}, meta {date:updatedAtISO},
+  // deleted {date:deletedAtISO}, cloud rows {day,total,updated_at,deleted}.
+  function mergeLabour(days,meta,deleted,cloudRows){
+    const outDays=Object.assign({},days||{}), outMeta=Object.assign({},meta||{}), outDel=Object.assign({},deleted||{});
+    for(const row of (cloudRows||[])){
+      if(!row||!row.day) continue;
+      const day=String(row.day).slice(0,10), rowTs=tsOf(row.updated_at);
+      const localTs=Math.max(tsOf(outMeta[day]),tsOf(outDel[day]));
+      if(rowTs<=localTs) continue; // local newer (or equal) wins
+      if(row.deleted||!(Number(row.total)>0)){ delete outDays[day]; delete outMeta[day]; outDel[day]=row.updated_at; }
+      else { outDays[day]=Math.round(Number(row.total)*100)/100; outMeta[day]=row.updated_at; delete outDel[day]; }
+    }
+    return {days:outDays,meta:outMeta,deleted:outDel};
+  }
+  window.mergeLabour=mergeLabour;
+  function isMissingTableError(e){
+    const c=String((e&&e.code)||''), m=String((e&&e.message)||e||'').toLowerCase();
+    return c==='42P01'||c==='PGRST205'||c==='PGRST202'||m.indexOf('does not exist')!==-1||m.indexOf('could not find the table')!==-1||m.indexOf('schema cache')!==-1;
+  }
+  window.isMissingTableError=isMissingTableError;
+  function authMsg(text,kind){ const el=document.getElementById('auth-msg'); if(!el)return; el.textContent=text||''; el.className=text?(kind||'err'):''; }
+  function showGate(mode,message){
+    const g=document.getElementById('auth-gate'); if(!g)return;
+    g.classList.add('on');
+    const setup=document.getElementById('auth-setup'), form=document.getElementById('auth-form'), cont=document.getElementById('auth-continue');
+    if(setup)setup.style.display=(mode==='setup')?'block':'none';
+    if(form)form.style.display=(mode==='setup')?'none':'block';
+    if(cont)cont.style.display=(mode==='setup'||mode==='offline-choice')?'block':'none';
+    const cached=authCache(), em=document.getElementById('auth-email');
+    if(em&&cached&&cached.email&&!em.value)em.value=cached.email;
+    if(message)authMsg(message,mode==='setup'?'warn':'err');
+  }
+  function hideGate(){ const g=document.getElementById('auth-gate'); if(g)g.classList.remove('on'); authMsg(''); }
+  function refreshUi(){
+    try{
+      if(typeof cp!=='undefined'){
+        if(cp==='fw'||cp==='sw')rW(cp);
+        if(cp==='mat')rMat();
+        if(cp==='wh'){rwl();rwAlert();}
+        if(cp==='home'&&typeof rHome==='function')rHome();
+      }
+      if(typeof nc==='function')nc();
+      if(typeof renderBills==='function'&&document.getElementById('bills-ov')&&document.getElementById('bills-ov').classList.contains('on'))renderBills();
+    }catch(e){ console.warn('refreshUi',e); }
+  }
+  function setAuthUser(user){
+    _authUser=user||null;
+    const el=document.getElementById('auth-user'), btn=document.getElementById('auth-signout');
+    if(el)el.textContent=user?('🔐 '+(user.email||'Logged in')):'';
+    if(btn)btn.style.display=user?'inline-block':'none';
+    if(user){ try{ localStorage.setItem(AUTH_CACHE_KEY,JSON.stringify({email:user.email||'',lastOk:new Date().toISOString()})); }catch(e){} }
+  }
+  async function upsertRow(col,id,data){
+    const row={id:String(id),data:data};
+    if(_authUser)row.owner_id=_authUser.id;
+    let r=await _supabase.from(col).upsert(row);
+    if(r.error&&_authUser&&(String(r.error.code)==='42703'||String(r.error.code)==='PGRST204')){
+      // owner_id column not added yet (SQL not run) — keep syncing the old way
+      // rather than breaking the app; RLS step in README fixes this properly.
+      console.warn('owner_id column missing on',col,'— run supabase-login-sync.sql');
+      r=await _supabase.from(col).upsert({id:String(id),data:data});
+    }
+    return r;
+  }
+  let _pushBillsTimer=null,_pushLabourTimer=null;
+  function cloudPushBills(){
+    if(!_authUser||_cloudTablesMissing)return;
+    clearTimeout(_pushBillsTimer);
+    _pushBillsTimer=setTimeout(async()=>{
+      try{
+        const rows=(typeof bills!=='undefined'?bills:[]).map(b=>({id:String(b.id),owner_id:_authUser.id,data:b,updated_at:b.updatedAt||new Date().toISOString(),deleted:false}));
+        const tomb=(typeof billsDeleted!=='undefined'?billsDeleted:{});
+        for(const id of Object.keys(tomb))rows.push({id:String(id),owner_id:_authUser.id,data:{},updated_at:tomb[id],deleted:true});
+        if(rows.length){ const r=await _supabase.from('bills').upsert(rows,{onConflict:'owner_id,id'}); if(r.error)throw r.error; }
+        setSyncStatus('ok','Synced');
+      }catch(e){
+        if(isMissingTableError(e)){ _cloudTablesMissing=true; setSyncStatus('error','Bills/labour cloud tables not set up yet — saved on this phone'); }
+        else { console.warn('Bills cloud push failed',e); setSyncStatus('error','Bills sync failed — saved on this phone'); }
+      }
+    },700);
+  }
+  window.cloudPushBills=cloudPushBills;
+  function cloudPushLabour(){
+    if(!_authUser||_cloudTablesMissing)return;
+    clearTimeout(_pushLabourTimer);
+    _pushLabourTimer=setTimeout(async()=>{
+      try{
+        const days=(typeof labourDays!=='undefined'?labourDays:{}), meta=(typeof labourMeta!=='undefined'?labourMeta:{}), del=(typeof labourDeleted!=='undefined'?labourDeleted:{});
+        const rows=Object.keys(days).map(day=>({owner_id:_authUser.id,day:day,total:days[day],updated_at:meta[day]||new Date().toISOString(),deleted:false}));
+        for(const day of Object.keys(del))rows.push({owner_id:_authUser.id,day:day,total:0,updated_at:del[day],deleted:true});
+        if(rows.length){ const r=await _supabase.from('labour_days').upsert(rows,{onConflict:'owner_id,day'}); if(r.error)throw r.error; }
+        setSyncStatus('ok','Synced');
+      }catch(e){
+        if(isMissingTableError(e)){ _cloudTablesMissing=true; setSyncStatus('error','Bills/labour cloud tables not set up yet — saved on this phone'); }
+        else { console.warn('Labour cloud push failed',e); setSyncStatus('error','Labour sync failed — saved on this phone'); }
+      }
+    },700);
+  }
+  window.cloudPushLabour=cloudPushLabour;
+  async function syncBillsLabourFromCloud(){
+    if(!_authUser)return;
+    try{
+      const [bSnap,lSnap]=await Promise.all([
+        _supabase.from('bills').select('*'),
+        _supabase.from('labour_days').select('*')
+      ]);
+      if(bSnap.error)throw bSnap.error;
+      if(lSnap.error)throw lSnap.error;
+      if(typeof bills!=='undefined'){
+        const merged=mergeBills(bills,bSnap.data||[],(typeof billsDeleted!=='undefined'?billsDeleted:{}));
+        bills=merged.bills; if(typeof billsDeleted!=='undefined')billsDeleted=merged.deleted;
+        if(typeof saveBills==='function')saveBills(false,true);
+        if(typeof saveBillsDeleted==='function')saveBillsDeleted();
+      }
+      if(typeof labourDays!=='undefined'){
+        const merged=mergeLabour(labourDays,(typeof labourMeta!=='undefined'?labourMeta:{}),(typeof labourDeleted!=='undefined'?labourDeleted:{}),lSnap.data||[]);
+        labourDays=merged.days;
+        if(typeof labourMeta!=='undefined')labourMeta=merged.meta;
+        if(typeof labourDeleted!=='undefined')labourDeleted=merged.deleted;
+        if(typeof saveLabourDays==='function')saveLabourDays(true);
+        if(typeof saveLabourMeta==='function')saveLabourMeta();
+      }
+      _cloudTablesMissing=false;
+      cloudPushBills(); cloudPushLabour(); // upload anything local-only (first login migrates phone data up)
+    }catch(e){
+      if(isMissingTableError(e)){
+        _cloudTablesMissing=true;
+        setSyncStatus('error','Login works — bills/labour tables not set up yet, they stay on this phone');
+        if(typeof toast==='function')toast('⚠️ Bills & labour cloud tables are not set up yet (run the SQL step). They are safe on this phone + backup.','var(--or)');
+      }else{
+        console.warn('Bills/labour cloud load failed',e);
+        setSyncStatus('error','Bills/labour sync failed — phone data kept');
+      }
+    }
+  }
+  async function authSignIn(ev){
+    if(ev)ev.preventDefault();
+    const email=(document.getElementById('auth-email')||{}).value||'', pass=(document.getElementById('auth-pass')||{}).value||'';
+    if(!email.trim()||!pass){ authMsg('Enter your email and password.'); return false; }
+    authMsg('Logging in…','ok');
+    try{
+      const r=await _supabase.auth.signInWithPassword({email:email.trim(),password:pass});
+      if(r.error)throw r.error;
+      setAuthUser(r.data.user); hideGate();
+      if(!_authStarted){ _authStarted=true; initialLoad(); }
+      else syncBillsLabourFromCloud();
+    }catch(e){
+      const m=String((e&&e.message)||e||'');
+      authMsg(/invalid login/i.test(m)?'Email or password is wrong. Check and try again, or use Forgot password below.':('Login failed: '+m+(navigator.onLine?'':' (you appear to be offline)')));
+    }
+    return false;
+  }
+  window.authSignIn=authSignIn;
+  async function authForgot(){
+    const email=((document.getElementById('auth-email')||{}).value||'').trim();
+    if(!email){ authMsg('Type your email above first, then tap Forgot password.'); return; }
+    try{
+      const r=await _supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+      if(r.error)throw r.error;
+      authMsg('Password reset link sent to '+email+'. Open it on this phone and set a new password.','ok');
+    }catch(e){ authMsg('Could not send reset email: '+String((e&&e.message)||e)); }
+  }
+  window.authForgot=authForgot;
+  async function authSetNewPassword(ev){
+    if(ev)ev.preventDefault();
+    const pass=(document.getElementById('auth-newpass')||{}).value||'';
+    if(pass.length<8){ authMsg('New password must be at least 8 characters.'); return false; }
+    try{
+      const r=await _supabase.auth.updateUser({password:pass});
+      if(r.error)throw r.error;
+      authMsg('Password changed. You are logged in.','ok');
+      setTimeout(()=>{ hideGate(); if(!_authStarted){_authStarted=true;initialLoad();} },700);
+    }catch(e){ authMsg('Could not change password: '+String((e&&e.message)||e)); }
+    return false;
+  }
+  window.authSetNewPassword=authSetNewPassword;
+  async function authSignOut(){
+    if(!confirm('Log out of the tracker on this phone?\n\nYour data stays saved. You will need your email and password to log in again.'))return;
+    try{ await _supabase.auth.signOut(); }catch(e){}
+    try{ localStorage.removeItem(AUTH_CACHE_KEY); }catch(e){}
+    setAuthUser(null); _authStarted=false; _offlineContinue=false;
+    setSyncStatus('offline','Logged out');
+    showGate('gate');
+  }
+  window.authSignOut=authSignOut;
+  function authContinueOffline(){
+    _offlineContinue=true; hideGate();
+    setSyncStatus('offline','Offline — phone data only, sync paused');
+    refreshUi();
+  }
+  window.authContinueOffline=authContinueOffline;
+  async function authInit(){
+    const configured=!!(_supabase&&_supabase.auth);
+    if(!configured){
+      showGate('setup','Login could not start (internet library did not load, or Auth is not configured yet). Your phone data is safe. Connect to internet and reopen, or continue offline below. If this keeps happening after publishing, roll back to the previous version (commit 6684cbd).');
+      setSyncStatus('offline','Login setup needed');
+      return;
+    }
+    _supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==='PASSWORD_RECOVERY'){
+        const f=document.getElementById('auth-form'), rp=document.getElementById('auth-reset');
+        showGate('gate'); if(f)f.style.display='none'; if(rp)rp.style.display='block';
+        authMsg('Set your new password below.','ok');
+        if(session&&session.user)setAuthUser(session.user);
+        return;
+      }
+      if(event==='SIGNED_OUT'&&!_offlineContinue){ setAuthUser(null); _authStarted=false; showGate('gate'); }
+      if(session&&session.user)setAuthUser(session.user);
+    });
+    let session=null, sessionErr=null;
+    try{
+      const r=await Promise.race([_supabase.auth.getSession(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),7000))]);
+      if(r.error)throw r.error;
+      session=r.data&&r.data.session;
+    }catch(e){ sessionErr=e; }
+    const decision=authGateDecision({configured:true,hasSession:!!session,cached:!!authCache(),online:navigator.onLine});
+    if(decision==='app'){
+      setAuthUser(session.user); hideGate();
+      if(!_authStarted){ _authStarted=true; initialLoad(); }
+    }else if(decision==='offline-app'){
+      // Previously logged in, now offline: never lock Venki out in the field.
+      const cached=authCache();
+      const el=document.getElementById('auth-user'); if(el&&cached)el.textContent='🔐 '+(cached.email||'');
+      hideGate(); setSyncStatus('offline','Offline — sync paused, phone data shown');
+      refreshUi();
+      window.addEventListener('online',()=>{ if(!_authStarted)authInit(); },{once:true});
+    }else{
+      showGate(sessionErr&&authCache()?'offline-choice':'gate',
+        sessionErr?'Could not check your login (internet problem?). Try logging in, or continue offline with phone data.':'');
+      setSyncStatus('offline','Please log in');
+    }
+  }
+
 
   function setSyncStatus(state, msg) {
     const el = document.getElementById('sync-status');
@@ -404,7 +687,7 @@ tbody tr:hover .ra{opacity:1}
   async function fbSet(col, id, data) {
     try {
       setSyncStatus('syncing', 'Saving…');
-      const { error } = await _supabase.from(col).upsert({ id: String(id), data: data });
+      const { error } = await upsertRow(col, id, data);
       if (error) throw error;
       setSyncStatus('ok', 'Synced');
       return true;
@@ -463,9 +746,11 @@ tbody tr:hover .ra{opacity:1}
         saveLocalSafe('h_log', log);
         if (cp === 'wh' && selWh) rWhDet(selWh);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bills' }, () => { syncBillsLabourFromCloud().then(refreshUi); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'labour_days' }, () => { syncBillsLabourFromCloud().then(refreshUi); })
       .subscribe();
 
-    setSyncStatus('ok', 'Live sync on');
+    if(!_cloudTablesMissing)setSyncStatus('ok', 'Live sync on');
   }
 
   async function initialLoad() {
@@ -486,7 +771,7 @@ tbody tr:hover .ra{opacity:1}
         saveLocalSafe('h_w', works);
       } else if (works.length > 0) {
         setSyncStatus('syncing', 'Migrating Works up to cloud…');
-        for (const w of works) await _supabase.from('works').upsert({ id: String(w.id), data: w });
+        for (const w of works) await upsertRow('works', w.id, w);
       }
 
       if (whSnap.data && whSnap.data.length > 0) {
@@ -494,7 +779,7 @@ tbody tr:hover .ra{opacity:1}
         saveLocalSafe('h_wh', wh);
       } else if (wh.length > 0) {
         setSyncStatus('syncing', 'Migrating Inventory…');
-        for (const m of wh) await _supabase.from('warehouse').upsert({ id: String(m.id), data: m });
+        for (const m of wh) await upsertRow('warehouse', m.id, m);
       }
 
       if (logSnap.data && logSnap.data.length > 0) {
@@ -502,15 +787,17 @@ tbody tr:hover .ra{opacity:1}
         saveLocalSafe('h_log', log);
       } else if (log.length > 0) {
         setSyncStatus('syncing', 'Migrating Logs…');
-        for (const l of log) await _supabase.from('stocklog').upsert({ id: String(l.id), data: l });
+        for (const l of log) await upsertRow('stocklog', l.id, l);
       }
 
       if (cp === 'fw' || cp === 'sw') rW(cp);
       if (cp === 'mat') rMat();
       if (cp === 'wh') { rwl(); rwAlert(); }
       if (cp === 'home' && typeof rHome === 'function') rHome();
+      await syncBillsLabourFromCloud();
+      refreshUi();
       nc();
-      setSyncStatus('ok', 'Synced');
+      if(!_cloudTablesMissing)setSyncStatus('ok', 'Synced');
       startListeners();
     } catch(e) {
       console.warn('Database connection failed, rendering offline mode:', e);
@@ -523,10 +810,34 @@ tbody tr:hover .ra{opacity:1}
     }
   }
 
-  window.addEventListener('load', () => setTimeout(initialLoad, 500));
+  window.addEventListener('load', () => setTimeout(authInit, 300));
 </script>
 </head>
 <body>
+<div id="auth-gate" role="dialog" aria-label="Tracker login">
+  <div class="auth-card">
+    <h1>🔐 HMWSSB Work Tracker</h1>
+    <p class="auth-sub">Log in once on this phone — after that it stays logged in. Only your account can see or change your works, bills, labour and stock.</p>
+    <div id="auth-setup" style="display:none">
+      <p class="auth-sub"><b>Setup needed:</b> login is not configured yet, or the internet library did not load. Your phone data is safe and unchanged. See README-LOGIN-SYNC.md for the exact steps, or roll back to the previous version (commit 6684cbd).</p>
+    </div>
+    <form id="auth-form" onsubmit="return authSignIn(event)">
+      <label for="auth-email">Email</label>
+      <input id="auth-email" type="email" autocomplete="username" inputmode="email" placeholder="you@example.com">
+      <label for="auth-pass">Password</label>
+      <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Your password">
+      <button type="submit">Log in</button>
+      <button type="button" class="ghost" onclick="authForgot()">Forgot password?</button>
+    </form>
+    <form id="auth-reset" style="display:none" onsubmit="return authSetNewPassword(event)">
+      <label for="auth-newpass">New password (8+ characters)</label>
+      <input id="auth-newpass" type="password" autocomplete="new-password">
+      <button type="submit">Set new password</button>
+    </form>
+    <button type="button" class="ghost" id="auth-continue" style="display:none;width:100%;padding:13px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;margin-top:9px;background:transparent;color:var(--t3,#8b949e);border:1px solid var(--bd,#30363d)" onclick="authContinueOffline()">Continue offline with phone data</button>
+    <div id="auth-msg"></div>
+  </div>
+</div>
 <nav class="sidebar">
 <div class="logo">
 <div class="badge">HMWSSB</div>
@@ -547,7 +858,7 @@ tbody tr:hover .ra{opacity:1}
 <div class="nl" style="margin-top:8px">Field Operations</div>
 <button class="nb" onclick="openRoutes()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg><span>Pending Routes</span></button>
 </div>
-<div class="sfoot"><div class="av">KB</div><div><div class="u-name" style="font-size:13px;font-weight:500">KATTEKOLA BIKSHAPATHI</div><div class="u-role" style="font-size:11px;color:var(--t3)">Contractor</div></div></div>
+<div class="sfoot"><div class="av">KB</div><div><div class="u-name" style="font-size:13px;font-weight:500">KATTEKOLA BIKSHAPATHI</div><div class="u-role" style="font-size:11px;color:var(--t3)">Contractor</div><div id="auth-user" style="font-size:11px;color:var(--t3);overflow-wrap:anywhere"></div><button id="auth-signout" style="display:none;margin-top:6px;background:transparent;border:1px solid var(--bd);color:var(--t3);border-radius:7px;padding:5px 10px;cursor:pointer;font-size:11.5px" onclick="authSignOut()">Log out</button></div></div>
 </nav>
 
 <main class="main">
@@ -586,7 +897,7 @@ tbody tr:hover .ra{opacity:1}
 <input type="number" class="fn" id="lab-amt" placeholder="Total labour ₹ for the day" min="0" step="any" style="flex:1;min-width:170px">
 <button type="button" class="btn bp" onclick="saveLabourDayFromMat()">Save Labour</button>
 </div>
-<div style="font-size:11.5px;color:var(--t3);margin-top:6px">Enter one total per day — it splits equally among that day's works. Save 0 or blank to clear a day. Daily labour saves on this phone and in Export Backup; it does not sync to the cloud yet, so export backup regularly.</div>
+<div style="font-size:11.5px;color:var(--t3);margin-top:6px">Enter one total per day — it splits equally among that day's works. Save 0 or blank to clear a day. Daily labour syncs to your account when logged in, and is also in Export Backup. Offline changes sync when internet returns.</div>
 <div id="labour-list" style="margin-top:8px"></div>
 </div>
 </div>
@@ -806,7 +1117,7 @@ tbody tr:hover .ra{opacity:1}
   <div class="modal" onclick="event.stopPropagation()">
     <div class="mh"><div class="mt">🧾 Bills Register</div><button class="mc" onclick="closeBillsOv()" aria-label="Close Bills Register">✕</button></div>
     <div class="mb">
-      <div class="bill-note">📱 <b>Version 1 storage:</b> bills save on this phone/browser only — they do not sync to the cloud yet. Use <b>Export CSV</b> and <b>Export Backup</b> regularly and keep those files safe. Cloud sync needs a separate Supabase table step later.<br>Matching rule: <b>geo-tag number first, then house number + area</b> — never by work name alone, because bill names are written differently.</div>
+      <div class="bill-note">🔐 <b>Storage:</b> bills sync to your account when logged in (first login uploads bills already on this phone). Keep using <b>Export CSV</b> and <b>Export Backup</b> as your extra safety copy.<br>Matching rule: <b>geo-tag number first, then house number + area</b> — never by work name alone, because bill names are written differently.</div>
       <div class="bill-actions">
         <button class="btn bp" onclick="openBillForm()">➕ Add Bill</button>
         <button class="btn bg" onclick="exportBillsCsv()">📥 Export CSV</button>
@@ -875,6 +1186,10 @@ let wh=JSON.parse(localStorage.getItem('h_wh')||'[]');
 let log=JSON.parse(localStorage.getItem('h_log')||'[]');
 let labourDays={}; // { 'YYYY-MM-DD': totalLabourRs } — phone + backup only, no cloud table yet
 try{ labourDays=normLabourDays(JSON.parse(localStorage.getItem('h_labour')||'{}')); }catch(e){ labourDays={}; }
+let labourMeta={}, labourDeleted={}; // per-day updatedAt / deletion stamps for cloud merge
+try{ const _lm=JSON.parse(localStorage.getItem('h_labour_meta')||'{}'); labourMeta=(_lm&&typeof _lm.meta==='object'&&_lm.meta)||{}; labourDeleted=(_lm&&typeof _lm.deleted==='object'&&_lm.deleted)||{}; }catch(e){ labourMeta={}; labourDeleted={}; }
+let _labourPrev=JSON.parse(JSON.stringify(labourDays));
+function saveLabourMeta(){ try{ localStorage.setItem('h_labour_meta',JSON.stringify({meta:labourMeta,deleted:labourDeleted})); }catch(e){} }
 let cp='home',curDP=null,eWId=null,eWhId=null,selWh=null,txnT='in',mmo='all';
 let vw={fw:'table',sw:'table'},srt={fw:{f:'date',d:-1},sw:{f:'date',d:-1}};
 let tph=[];
@@ -883,6 +1198,9 @@ const BILLS_KEY='hmwssb_bills_v1';
 const BILL_STATUSES=['Draft','Submitted','Approved','Partially Paid','Paid','Rejected','On Hold'];
 const BILL_HEADERS=['Inspection ID','Geo-tag No.','House No.','Area','Lineman (ref)','Work Name (as in Bill)','Type (Fresh/Sewerage)','Work Date','Bill No.','Bill Date','Cost of Work (Rs)','Amount Claimed (Rs)','Amount Approved (Rs)','Amount Paid (Rs)','Payment Date','Status','Bill Photo/File','Remarks'];
 let bills=[];
+let billsDeleted={}; // {billId: deletedAtISO} tombstones so deletes sync instead of resurrecting
+try{ const _bd=JSON.parse(localStorage.getItem('h_bills_deleted')||'{}'); if(_bd&&typeof _bd==='object'&&!Array.isArray(_bd))billsDeleted=_bd; }catch(e){ billsDeleted={}; }
+function saveBillsDeleted(){ try{ localStorage.setItem('h_bills_deleted',JSON.stringify(billsDeleted)); }catch(e){} }
 try{
   const _rawBills=JSON.parse(localStorage.getItem(BILLS_KEY)||'[]');
   if(Array.isArray(_rawBills)) bills=_rawBills.map(b=>sanitizeBill(b)).filter(b=>!validateBillInput(b).length);
@@ -968,8 +1286,10 @@ function validateBackup(data){
     if(typeof data.labourDays!=='object'||Array.isArray(data.labourDays)) throw new Error('Backup daily labour data is invalid.');
     parsedLabour=normLabourDays(data.labourDays);
   }
+  const stampObj=v=>(v&&typeof v==='object'&&!Array.isArray(v))?v:null;
   return {
     works:data.works, warehouse:warehouse, stocklog:stocklog, bills:parsedBills, labourDays:parsedLabour,
+    billsDeleted:stampObj(data.billsDeleted), labourMeta:stampObj(data.labourMeta), labourDeleted:stampObj(data.labourDeleted),
     linemen:Array.isArray(data.linemen)?data.linemen.filter(x=>typeof x==='string'):null,
     categories:Array.isArray(data.categories)?data.categories.filter(x=>typeof x==='string'):null,
     counts:{works:data.works.length,warehouse:warehouse===null?null:warehouse.length,stocklog:stocklog===null?null:stocklog.length,bills:parsedBills===null?null:parsedBills.length,labourDays:parsedLabour===null?null:Object.keys(parsedLabour).length,materialLines:data.works.reduce((s,w)=>s+((w&&Array.isArray(w.materials))?w.materials.length:0),0)}
@@ -2205,9 +2525,17 @@ function applyBackupLabour(currentDays,parsedDays){
 }
 // LABOUR-HELPERS-END
 
-function saveLabourDays(){
-  try{ localStorage.setItem('h_labour',JSON.stringify(labourDays)); return true; }
+function saveLabourDays(skipCloud){
+  // Stamp changed/cleared days so cloud merge knows which copy is newer.
+  const now=new Date().toISOString();
+  for(const day of Object.keys(labourDays)){ if(_labourPrev[day]!==labourDays[day]){ labourMeta[day]=now; delete labourDeleted[day]; } }
+  for(const day of Object.keys(_labourPrev)){ if(!(day in labourDays)){ delete labourMeta[day]; labourDeleted[day]=now; } }
+  _labourPrev=JSON.parse(JSON.stringify(labourDays));
+  saveLabourMeta();
+  try{ localStorage.setItem('h_labour',JSON.stringify(labourDays)); }
   catch(e){ toast('⚠️ Daily labour could not be saved on this phone (storage full?). Export Backup now.','var(--re)'); return false; }
+  if(!skipCloud&&window.cloudPushLabour)cloudPushLabour();
+  return true;
 }
 function syncLabourField(loadStored){
   const dateEl=document.getElementById('fdt'), labEl=document.getElementById('flab'), labLabel=document.getElementById('flab-label');
@@ -3092,8 +3420,8 @@ function generateDailyReport(){
 
 // ═══ PHASE 1: BACKUP EXPORT / IMPORT ═══
 function exportBackup(){
-  const data={app:'HMWSSB Work Tracker',version:4,exportedAt:new Date().toISOString(),
-    works:works,warehouse:wh,stocklog:log,bills:bills,labourDays:labourDays,linemen:defaultLinemen,categories:defaultCats};
+  const data={app:'HMWSSB Work Tracker',version:5,exportedAt:new Date().toISOString(),
+    works:works,warehouse:wh,stocklog:log,bills:bills,billsDeleted:billsDeleted,labourDays:labourDays,labourMeta:labourMeta,labourDeleted:labourDeleted,linemen:defaultLinemen,categories:defaultCats};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
@@ -3126,16 +3454,28 @@ async function importBackupFile(e){
     :'\nStock log entries: '+parsed.counts.stocklog+' (replaces stock log on this phone)';
   const labourLine=(parsed.labourDays===null)
     ?'\nDaily labour: not in this backup — labour on this phone will be kept ('+Object.keys(labourDays).length+' days)'
-    :'\nDaily labour: '+parsed.counts.labourDays+' days (replaces labour on this phone; labour is phone+backup only, not cloud)';
+    :'\nDaily labour: '+parsed.counts.labourDays+' days (replaces labour on this phone; labour will sync to your account after import)';
   const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+' (including '+parsed.counts.materialLines+' material lines on works)'+whLine+logLine+billsLine+labourLine
     +'\n\nWorks/warehouse records not in the backup will be removed, including from the cloud. Export a backup first if unsure.';
   if(!confirm(msg)) return;
   const oldWorkIds=works.map(w=>String(w.id)), oldWhIds=wh.map(m=>String(m.id)), oldLogIds=log.map(l=>String(l.id));
   works=parsed.works; if(parsed.warehouse!==null)wh=parsed.warehouse; if(parsed.stocklog!==null)log=parsed.stocklog;
+  const _oldBillIds=new Set(bills.map(b=>String(b.id)));
   bills=applyBackupBills(bills,parsed.bills);
-  if(parsed.bills!==null) saveBills();
+  if(parsed.bills!==null){
+    if(parsed.billsDeleted)billsDeleted=parsed.billsDeleted;
+    const _newBillIds=new Set(bills.map(b=>String(b.id))), _now=new Date().toISOString();
+    for(const id of _oldBillIds)if(!_newBillIds.has(id)&&!billsDeleted[id])billsDeleted[id]=_now;
+    for(const id of _newBillIds)delete billsDeleted[id];
+    saveBills();
+  }
   labourDays=applyBackupLabour(labourDays,parsed.labourDays);
-  if(parsed.labourDays!==null) saveLabourDays();
+  if(parsed.labourDays!==null){
+    if(parsed.labourMeta)labourMeta=parsed.labourMeta;
+    if(parsed.labourDeleted)labourDeleted=parsed.labourDeleted;
+    _labourPrev={}; // force fresh stamps so imported labour wins cloud merge
+    saveLabourDays();
+  }
   if(parsed.linemen){ defaultLinemen=parsed.linemen; localStorage.setItem('h_linemen',JSON.stringify(defaultLinemen)); }
   if(parsed.categories){ defaultCats=parsed.categories; localStorage.setItem('h_cats',JSON.stringify(defaultCats)); }
   if(window.saveLocalSafe){ saveLocalSafe('h_w',works); saveLocalSafe('h_wh',wh); saveLocalSafe('h_log',log); }
@@ -3462,9 +3802,11 @@ function applyBackupBills(currentBills,parsedBills){
 // BILLS-HELPERS-END
 
 let billViewCache=[], billMissingCache=[], billDupIds=new Set(), editingBillId=null, pendingBillImport=null;
-function saveBills(showToast){
+function saveBills(showToast,skipCloud){
   try{
     localStorage.setItem(BILLS_KEY,JSON.stringify(bills));
+    saveBillsDeleted();
+    if(!skipCloud&&window.cloudPushBills)cloudPushBills();
     return true;
   }catch(e){
     toast('⚠️ Bills could not be saved on this phone (storage full?). Export CSV/Backup now so you do not lose them.','var(--re)');
@@ -3682,7 +4024,7 @@ function deleteBill(i){
   const b=billViewCache[i]; if(!b) return;
   const label=b.workNameBill||b.billNo||b.geotagNo||b.houseNo||'this bill';
   if(!confirm('Delete bill entry "'+label+'" from the register?\n\nThis does not change any work in the tracker.')) return;
-  bills=bills.filter(x=>String(x.id)!==String(b.id));
+  bills=bills.filter(x=>String(x.id)!==String(b.id)); billsDeleted[String(b.id)]=new Date().toISOString();
   const saved=saveBills();
   renderBills();
   if(saved) toast('🗑 Bill entry deleted.','var(--or)');
