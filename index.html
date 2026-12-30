@@ -1727,13 +1727,92 @@ function exportCSV(type) {
 // ═══ PENDING GEOTAG ROUTES (by lineman, area toggle) ═══
 // ROUTE-HELPERS-START
 const ROUTE_BATCH_SIZE=9; // Google Maps directions: destination + up to 8 waypoints per route
-function parseWorkCoords(w){
-  if(!w||typeof w.geo!=='string') return null;
-  const m=w.geo.trim().match(/^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
-  if(!m) return null;
-  const lat=parseFloat(m[1]), lng=parseFloat(m[2]);
-  if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||(lat===0&&lng===0)) return null;
+// One coordinate reader for Map link, readiness, routes and share, so they
+// can never disagree. Older records may hold a Maps URL, labelled text or
+// coordinates with surrounding text in w.geo (the Map link used to accept
+// any non-empty text while routes required an exact "lat,lng"). Coordinates
+// only — an address alone never becomes a location. Stored data is not
+// changed on read. India-plausible range rejects swapped pairs and stops
+// house/date numbers being mistaken for coordinates.
+function validIndiaCoords(lat,lng){
+  lat=Number(lat); lng=Number(lng);
+  if(!isFinite(lat)||!isFinite(lng)) return null;
+  if(lat<5||lat>40||lng<65||lng>100) return null; // swapped/implausible/0,0
   return {lat:lat,lng:lng};
+}
+function extractCoordsFromText(input){
+  let s=String(input==null?'':input).trim();
+  if(!s) return null;
+  try{ s=decodeURIComponent(s); }catch(e){ /* keep raw */ }
+  s=s.replace(/[−–]/g,'-').replace(/＋/g,'+');
+  const num='(-?\\d{1,3}\\.\\d+)';
+  const pats=[
+    new RegExp('!3d'+num+'!4d'+num),                                   // Maps data param
+    new RegExp('@'+num+'\\s*,\\s*'+num),                               // Maps @lat,lng
+    new RegExp('[?&](?:q|query|ll|center|destination|daddr|saddr)='+num+'\\s*,\\s*'+num,'i'),
+    new RegExp('geo:'+num+'\\s*,\\s*'+num,'i'),
+    /(?:lat(?:itude)?)\s*[:=]?\s*(-?\d{1,3}\.\d+)\s*°?\s*([NS])?[^0-9A-Za-z-]{0,20}(?:lng|lon|long(?:itude)?)\s*[:=]?\s*(-?\d{1,3}\.\d+)\s*°?\s*([EW])?/i,
+    /(-?\d{1,3}\.\d{3,})\s*°\s*([NS])\s*[, ]\s*(-?\d{1,3}\.\d{3,})\s*°\s*([EW])/i,
+    /(-?\d{1,3}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/,                 // embedded pair, 3+ decimals
+    /(-?\d{1,3}),(\d{3,})\s*[,;]\s*(-?\d{1,3}),(\d{3,})/,           // comma-decimal pair
+    /(-?\d{1,3}\.\d{4,})\s+(-?\d{1,3}\.\d{4,})/                      // space-separated pair
+  ];
+  for(let i=0;i<pats.length;i++){
+    const m=s.match(pats[i]);
+    if(!m) continue;
+    let lat,lng;
+    if(i===4||i===5){ // hemisphere suffixes
+      lat=parseFloat(m[1]); lng=parseFloat(m[3]);
+      if(m[2]&&/S/i.test(m[2])) lat=-Math.abs(lat);
+      if(m[4]&&/W/i.test(m[4])) lng=-Math.abs(lng);
+    }else if(i===7){ // comma decimals
+      lat=parseFloat(m[1]+'.'+m[2]); lng=parseFloat(m[3]+'.'+m[4]);
+    }else{
+      lat=parseFloat(m[1]); lng=parseFloat(m[2]);
+    }
+    const c=validIndiaCoords(lat,lng);
+    if(c) return c;
+    // A coordinate-shaped match outside India (e.g. swapped) is not
+    // trusted and we do not keep hunting for other numbers in the text.
+    return null;
+  }
+  // Whole field is just a pair (manual entry, fewer decimals allowed).
+  const exact=s.match(/^\s*\(?\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?\s*$/);
+  if(exact) return validIndiaCoords(parseFloat(exact[1]),parseFloat(exact[2]));
+  return null;
+}
+function photoCoordsFallback(w){
+  // Geo empty/unreadable: use photo metadata. Prefer the latest After
+  // photo (finished site), then the latest photo of any label; within a
+  // photo, embedded EXIF GPS first, then the Mapples stamp. Latest is by
+  // takenAt/addedAt when known, else list order (later = newer).
+  const photos=normPhotos(w).map((ph,i)=>({ph:ph,i:i,
+    t:String(ph.takenAt||(ph.mappls&&ph.mappls.takenAt)||ph.addedAt||''),
+    after:String(ph.label||'').trim().toLowerCase()==='after'}));
+  const withCoords=photos.filter(x=>{
+    const g=x.ph.gps?extractCoordsFromText(x.ph.gps):null;
+    const mp=(x.ph.mappls&&x.ph.mappls.lat!=null)?validIndiaCoords(x.ph.mappls.lat,x.ph.mappls.lng):null;
+    x.coords=g||mp;
+    return !!x.coords;
+  });
+  if(!withCoords.length) return null;
+  withCoords.sort((a,b)=>{
+    if(a.after!==b.after) return a.after?-1:1;
+    if(a.t!==b.t) return a.t<b.t?1:-1;
+    return b.i-a.i;
+  });
+  return withCoords[0].coords;
+}
+function parseWorkCoords(w){
+  if(!w) return null;
+  const fromGeo=extractCoordsFromText(w.geo);
+  if(fromGeo) return fromGeo;
+  // Work-level numeric fields some old records may carry.
+  const direct=validIndiaCoords(
+    (w.lat!=null?w.lat:w.latitude),
+    (w.lng!=null?w.lng:(w.lon!=null?w.lon:w.longitude)));
+  if(direct&&(w.lat!=null||w.latitude!=null)) return direct;
+  return photoCoordsFallback(w);
 }
 function routeDistMeters(a,b){
   const R=6371000, rad=d=>d*Math.PI/180;
@@ -2285,7 +2364,7 @@ window.__worksScrollGuard={busy:worksScrollBusy,pending:function(){return Object
 function sortW(t,f){if(srt[t].f===f)srt[t].d*=-1;else{srt[t].f=f;srt[t].d=1;}rW(t,true)}
 function setV(t,v){vw[t]=v;try{localStorage.setItem('h_view_pref',JSON.stringify(vw));}catch(e){}const a=document.getElementById('vt-'+t),b=document.getElementById('vc-'+t);if(a)a.classList.toggle('on',v==='table');if(b)b.classList.toggle('on',v==='cards');rW(t,true)}
 function sp(s){const m={'In Progress':'pill po','Work Done':'pill pb','Geotag Pending':'pill pr','Geotag Done':'pill pg'};const ic={'In Progress':'🟠','Work Done':'🔵','Geotag Pending':'🔴','Geotag Done':'🟢'};return `<span class="${m[s]||'pill pgr'}">${ic[s]||''} ${s}</span>`}
-function gl(g){if(!g||!g.trim())return '<span style="color:var(--t3);font-size:12px;">— Not set</span>';const[la,ln]=g.split(',').map(s=>s.trim());return `<a class="gl" href="https://www.google.com/maps/search/?api=1&query=${la},${ln}" target="_blank" onclick="event.stopPropagation()"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Map</a>`}
+function gl(wOrGeo){const c=(wOrGeo&&typeof wOrGeo==='object')?parseWorkCoords(wOrGeo):extractCoordsFromText(wOrGeo);if(!c)return '<span style="color:var(--t3);font-size:12px;">— Not set</span>';return `<a class="gl" href="https://www.google.com/maps/search/?api=1&query=${c.lat.toFixed(6)},${c.lng.toFixed(6)}" target="_blank" onclick="event.stopPropagation()"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Map</a>`}
 
  function rW(t,force){
   if(!force&&worksScrollBusy()&&document.querySelector('#page-'+t+' .tw-scroll')){ _pendingWorks[t]=true; _schedulePendingWorks(); return; }
@@ -2313,9 +2392,9 @@ function gl(g){if(!g||!g.trim())return '<span style="color:var(--t3);font-size:1
 
   const stats=['c1,Total,'+list.length+',All entries','c2,In Progress,'+list.filter(w=>w.status==='In Progress').length+',Active','c3,Work Done,'+list.filter(w=>w.status==='Work Done'||w.status==='Geotag Done').length+',Completed','c4,Geo Pending,'+list.filter(w=>w.status==='Geotag Pending').length+',Needs geotag'].map(s=>{const[c,l,v,ss]=s.split(',');return`<div class="sc ${c}"><div class="sl">${l}</div><div class="sv">${v}</div><div class="ss">${ss}</div></div>`;}).join('');
   
-  const trows=list.map((w,i)=>`<tr onclick="openDP(${w.id})"><td style="color:var(--t3);font-size:12px">${i+1}</td><td><div style="font-weight:600">${w.name||'—'}</div></td><td style="font-size:12px;color:var(--t2)">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.area||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.lineman||'—'}</td><td>${gl(w.geo)}</td><td>${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</td><td style="font-size:12px;color:var(--t3)">📷 ${photoCount(w)}</td><td>${sp(w.status)}</td><td style="font-size:12px;color:var(--t2)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</td><td onclick="event.stopPropagation()"><div class="ra"><button class="ib" title="Share work + location" onclick="shareWorkById(${w.id},event)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button><button class="ib" onclick="editW(${w.id})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="ib" onclick="delW(${w.id})" style="color:var(--re)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></td></tr>`).join('');
+  const trows=list.map((w,i)=>`<tr onclick="openDP(${w.id})"><td style="color:var(--t3);font-size:12px">${i+1}</td><td><div style="font-weight:600">${w.name||'—'}</div></td><td style="font-size:12px;color:var(--t2)">${[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.area||'—'}</td><td style="font-size:13px;color:var(--t2)">${w.lineman||'—'}</td><td>${gl(w)}</td><td>${w.govtag?`<span class="gt">${w.govtag}</span>`:'—'}</td><td style="font-size:12px;color:var(--t3)">📷 ${photoCount(w)}</td><td>${sp(w.status)}</td><td style="font-size:12px;color:var(--t2)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</td><td onclick="event.stopPropagation()"><div class="ra"><button class="ib" title="Share work + location" onclick="shareWorkById(${w.id},event)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button><button class="ib" onclick="editW(${w.id})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="ib" onclick="delW(${w.id})" style="color:var(--re)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div></td></tr>`).join('');
   
-  const cards=list.map(w=>`<div class="wc" onclick="openDP(${w.id})"><div class="cs" style="background:${t==='fw'?'var(--fw)':'var(--sw)'}"></div><div class="cb"><div class="ct">${w.name||'Untitled'}</div><div class="ca">📍 ${w.area||'—'}${w.house?' · #'+w.house:''}${w.colony?' · '+w.colony:''} ${w.lineman?' · 👷 '+w.lineman:''}</div><div class="cm">${sp(w.status)}${w.geo?gl(w.geo):''}</div>${w.govtag?`<span class="gt" style="font-size:11.5px">${w.govtag}</span>`:''}</div><div class="cf"><span style="font-size:11.5px;color:var(--t3)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</span><span style="font-size:12px;color:var(--t3)">📷${photoCount(w)}</span><span style="display:flex;gap:5px"><button class="btn bg card-share" onclick="shareWorkById(${w.id},event)">↗ Share</button><button class="ib" title="Edit" onclick="event.stopPropagation();editW(${w.id})">✏️</button><button class="ib" title="Delete" onclick="event.stopPropagation();delW(${w.id})" style="color:var(--re)">🗑</button></span></div></div>`).join('');
+  const cards=list.map(w=>`<div class="wc" onclick="openDP(${w.id})"><div class="cs" style="background:${t==='fw'?'var(--fw)':'var(--sw)'}"></div><div class="cb"><div class="ct">${w.name||'Untitled'}</div><div class="ca">📍 ${w.area||'—'}${w.house?' · #'+w.house:''}${w.colony?' · '+w.colony:''} ${w.lineman?' · 👷 '+w.lineman:''}</div><div class="cm">${sp(w.status)}${gl(w)}</div>${w.govtag?`<span class="gt" style="font-size:11.5px">${w.govtag}</span>`:''}</div><div class="cf"><span style="font-size:11.5px;color:var(--t3)">${w.date?new Date(w.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):'—'}</span><span style="font-size:12px;color:var(--t3)">📷${photoCount(w)}</span><span style="display:flex;gap:5px"><button class="btn bg card-share" onclick="shareWorkById(${w.id},event)">↗ Share</button><button class="ib" title="Edit" onclick="event.stopPropagation();editW(${w.id})">✏️</button><button class="ib" title="Delete" onclick="event.stopPropagation();delW(${w.id})" style="color:var(--re)">🗑</button></span></div></div>`).join('');
   
   const emp=`<div class="emp"><div class="ei">${t==='fw'?'💧':'🔩'}</div><div class="et">No works found</div><div>Add a new work entry above.</div></div>`;
   
@@ -2368,7 +2447,7 @@ function openDP(id){
     +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Area</div><div style="font-size:13.5px;font-weight:500">'+escH(w.area||'—')+'</div></div>'
     +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Line Man</div><div style="font-size:13.5px;font-weight:500">'+escH(w.lineman||'—')+'</div></div>'
     +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Address</div><div style="font-size:13.5px;font-weight:500">'+escH([w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ')||'—')+'</div></div>'
-    +'<div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">'+gl(w.geo)+'</div></div></div>'
+    +'<div><div style="font-size:11.5px;color:var(--t3)">Location</div><div style="margin-top:3px">'+gl(w)+'</div></div></div>'
     +'<div class="ds"><div class="dst">Reference</div>'
     +'<div style="margin-bottom:8px"><div style="font-size:11.5px;color:var(--t3)">Geo tag no</div><div style="font-size:13.5px">'+(w.govtag?'<span class="gt">'+escH(w.govtag)+'</span>':'—')+'</div></div>'
     +'<div><div style="font-size:11.5px;color:var(--t3)">Date</div><div style="font-size:13.5px;font-weight:500">'+(w.date?escH(new Date(w.date+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})):'—')+'</div></div></div>'
@@ -3355,7 +3434,7 @@ function generateDailyReport(){
   const cards=list.map((w,i)=>{
     const addr=[w.house?'#'+w.house:'',w.colony].filter(Boolean).join(', ');
     const photos=normPhotos(w);
-    const geoLink=w.geo?'<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(w.geo)+'" target="_blank">'+escH(w.geo)+'</a>':'—';
+    const _wc=parseWorkCoords(w);const geoLink=_wc?'<a href="https://www.google.com/maps/search/?api=1&query='+coordText(_wc)+'" target="_blank">'+escH(coordText(_wc))+'</a>':'—';
     return '<section class="work"><h2>'+(i+1)+'. '+escH(w.name||'Untitled work')+'</h2>'
       +'<table>'
       +'<tr><th>Type</th><td>'+escH(w.type||'—')+'</td><th>Status</th><td>'+escH(w.status||'—')+'</td></tr>'
