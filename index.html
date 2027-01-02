@@ -428,19 +428,39 @@ tbody tr:hover .ra{opacity:1}
     return {bills:Array.from(byId.values()),deleted:tomb};
   }
   window.mergeBills=mergeBills;
-  // Pure merge: labourDays {date:total}, meta {date:updatedAtISO},
-  // deleted {date:deletedAtISO}, cloud rows {day,total,updated_at,deleted}.
-  function mergeLabour(days,meta,deleted,cloudRows){
+  // Pure merge: labourDays {date:total}, meta, deleted, cloud rows
+  // {day,total,breakdown,updated_at,deleted}. Breakdown {l1,l2,l3,extra}
+  // charges; a charge >0 means that labour was present that day. Labour
+  // names ride a sentinel row day 1900-01-01, breakdown {names:[...]}.
+  const LABOUR_NAMES_DAY='1900-01-01';
+  function normBreakdownCloud(b){
+    if(!b||typeof b!=='object'||Array.isArray(b)) return null;
+    const out={};
+    for(const k of ['l1','l2','l3','extra']){ const v=Number(b[k]); if(isFinite(v)&&v>0) out[k]=Math.round(v*100)/100; }
+    return Object.keys(out).length?out:null;
+  }
+  function normNamesCloud(b){
+    if(!b||typeof b!=='object'||!Array.isArray(b.names)) return null;
+    return [0,1,2].map(i=>String(b.names[i]==null?'':b.names[i]).trim().slice(0,60));
+  }
+  function mergeLabour(days,meta,deleted,cloudRows,breakdown,names,namesUpdatedAt){
     const outDays=Object.assign({},days||{}), outMeta=Object.assign({},meta||{}), outDel=Object.assign({},deleted||{});
+    const outBd={}; for(const d of Object.keys(breakdown||{})){ const b=normBreakdownCloud(breakdown[d]); if(b)outBd[d]=b; }
+    let outNames=normNamesCloud({names:names})||['','',''], outNamesTs=namesUpdatedAt||'';
     for(const row of (cloudRows||[])){
       if(!row||!row.day) continue;
       const day=String(row.day).slice(0,10), rowTs=tsOf(row.updated_at);
+      if(day===LABOUR_NAMES_DAY){
+        if(!row.deleted&&rowTs>tsOf(outNamesTs)){ const nm=normNamesCloud(row.breakdown); if(nm){ outNames=nm; outNamesTs=row.updated_at; } }
+        continue;
+      }
       const localTs=Math.max(tsOf(outMeta[day]),tsOf(outDel[day]));
-      if(rowTs<=localTs) continue; // local newer (or equal) wins
-      if(row.deleted||!(Number(row.total)>0)){ delete outDays[day]; delete outMeta[day]; outDel[day]=row.updated_at; }
-      else { outDays[day]=Math.round(Number(row.total)*100)/100; outMeta[day]=row.updated_at; delete outDel[day]; }
+      if(rowTs<=localTs) continue;
+      if(row.deleted||!(Number(row.total)>0)){ delete outDays[day]; delete outMeta[day]; delete outBd[day]; outDel[day]=row.updated_at; }
+      else { outDays[day]=Math.round(Number(row.total)*100)/100; outMeta[day]=row.updated_at; delete outDel[day];
+        const b=normBreakdownCloud(row.breakdown); if(b)outBd[day]=b; else delete outBd[day]; }
     }
-    return {days:outDays,meta:outMeta,deleted:outDel};
+    return {days:outDays,meta:outMeta,deleted:outDel,breakdown:outBd,names:outNames,namesUpdatedAt:outNamesTs};
   }
   window.mergeLabour=mergeLabour;
   function isMissingTableError(e){
@@ -517,9 +537,24 @@ tbody tr:hover .ra{opacity:1}
     _pushLabourTimer=setTimeout(async()=>{
       try{
         const days=(typeof labourDays!=='undefined'?labourDays:{}), meta=(typeof labourMeta!=='undefined'?labourMeta:{}), del=(typeof labourDeleted!=='undefined'?labourDeleted:{});
-        const rows=Object.keys(days).map(day=>({owner_id:_authUser.id,day:day,total:days[day],updated_at:meta[day]||new Date().toISOString(),deleted:false}));
-        for(const day of Object.keys(del))rows.push({owner_id:_authUser.id,day:day,total:0,updated_at:del[day],deleted:true});
-        if(rows.length){ const r=await _supabase.from('labour_days').upsert(rows,{onConflict:'owner_id,day'}); if(r.error)throw r.error; }
+        const bd=(typeof labourBreakdown!=='undefined'?labourBreakdown:{});
+        const rows=Object.keys(days).map(day=>({owner_id:_authUser.id,day:day,total:days[day],breakdown:bd[day]||null,updated_at:meta[day]||new Date().toISOString(),deleted:false}));
+        for(const day of Object.keys(del))rows.push({owner_id:_authUser.id,day:day,total:0,breakdown:null,updated_at:del[day],deleted:true});
+        if(typeof labourNames!=='undefined'&&(labourNames.some(n=>n)||(typeof labourNamesUpdatedAt!=='undefined'&&labourNamesUpdatedAt)))
+          rows.push({owner_id:_authUser.id,day:LABOUR_NAMES_DAY,total:0,breakdown:{names:labourNames},updated_at:(typeof labourNamesUpdatedAt!=='undefined'&&labourNamesUpdatedAt)||new Date().toISOString(),deleted:false});
+        if(rows.length){
+          let r=await _supabase.from('labour_days').upsert(rows,{onConflict:'owner_id,day'});
+          if(r.error&&(String(r.error.code)==='42703'||String(r.error.code)==='PGRST204')){
+            // breakdown column not added yet — totals still sync the old way;
+            // names/attendance stay on this phone + backup until SQL is run.
+            console.warn('labour_days.breakdown column missing — run labour-attendance SQL');
+            const plain=rows.filter(x=>x.day!==LABOUR_NAMES_DAY).map(x=>({owner_id:x.owner_id,day:x.day,total:x.total,updated_at:x.updated_at,deleted:x.deleted}));
+            if(plain.length){ r=await _supabase.from('labour_days').upsert(plain,{onConflict:'owner_id,day'}); if(r.error)throw r.error; }
+            setSyncStatus('error','Labour totals synced — attendance names need the one-time SQL step');
+            return;
+          }
+          if(r.error)throw r.error;
+        }
         setSyncStatus('ok','Synced');
       }catch(e){
         if(isMissingTableError(e)){ _cloudTablesMissing=true; setSyncStatus('error','Bills/labour cloud tables not set up yet — saved on this phone'); }
@@ -529,7 +564,7 @@ tbody tr:hover .ra{opacity:1}
   }
   window.cloudPushLabour=cloudPushLabour;
   async function syncBillsLabourFromCloud(){
-    const _beforeSync=JSON.stringify({b:(typeof bills!=='undefined'?bills:[]),d:(typeof billsDeleted!=='undefined'?billsDeleted:{}),l:(typeof labourDays!=='undefined'?labourDays:{}),m:(typeof labourMeta!=='undefined'?labourMeta:{}),x:(typeof labourDeleted!=='undefined'?labourDeleted:{})});
+    const _beforeSync=JSON.stringify({b:(typeof bills!=='undefined'?bills:[]),d:(typeof billsDeleted!=='undefined'?billsDeleted:{}),l:(typeof labourDays!=='undefined'?labourDays:{}),m:(typeof labourMeta!=='undefined'?labourMeta:{}),x:(typeof labourDeleted!=='undefined'?labourDeleted:{}),bd:(typeof labourBreakdown!=='undefined'?labourBreakdown:{}),nm:(typeof labourNames!=='undefined'?labourNames:[])});
     if(!_authUser)return;
     try{
       const [bSnap,lSnap]=await Promise.all([
@@ -545,16 +580,21 @@ tbody tr:hover .ra{opacity:1}
         if(typeof saveBillsDeleted==='function')saveBillsDeleted();
       }
       if(typeof labourDays!=='undefined'){
-        const merged=mergeLabour(labourDays,(typeof labourMeta!=='undefined'?labourMeta:{}),(typeof labourDeleted!=='undefined'?labourDeleted:{}),lSnap.data||[]);
+        const merged=mergeLabour(labourDays,(typeof labourMeta!=='undefined'?labourMeta:{}),(typeof labourDeleted!=='undefined'?labourDeleted:{}),lSnap.data||[],(typeof labourBreakdown!=='undefined'?labourBreakdown:{}),(typeof labourNames!=='undefined'?labourNames:[]),(typeof labourNamesUpdatedAt!=='undefined'?labourNamesUpdatedAt:''));
         labourDays=merged.days;
         if(typeof labourMeta!=='undefined')labourMeta=merged.meta;
         if(typeof labourDeleted!=='undefined')labourDeleted=merged.deleted;
+        if(typeof labourBreakdown!=='undefined')labourBreakdown=merged.breakdown;
+        if(typeof labourNames!=='undefined')labourNames=merged.names;
+        if(typeof labourNamesUpdatedAt!=='undefined')labourNamesUpdatedAt=merged.namesUpdatedAt;
+        if(typeof saveLabourBreakdown==='function')saveLabourBreakdown();
+        if(typeof saveLabourNames==='function')saveLabourNames();
         if(typeof saveLabourDays==='function')saveLabourDays(true);
         if(typeof saveLabourMeta==='function')saveLabourMeta();
       }
       _cloudTablesMissing=false;
       cloudPushBills(); cloudPushLabour(); // upload anything local-only (first login migrates phone data up)
-      return _beforeSync!==JSON.stringify({b:bills,d:billsDeleted,l:labourDays,m:labourMeta,x:labourDeleted});
+      return _beforeSync!==JSON.stringify({b:bills,d:billsDeleted,l:labourDays,m:labourMeta,x:labourDeleted,bd:(typeof labourBreakdown!=='undefined'?labourBreakdown:{}),nm:(typeof labourNames!=='undefined'?labourNames:[])});
     }catch(e){
       if(isMissingTableError(e)){
         _cloudTablesMissing=true;
@@ -904,14 +944,32 @@ tbody tr:hover .ra{opacity:1}
 <div class="sc c2"><div class="sl">Bill Pending</div><div class="sv" id="mpend" style="color:var(--or)">0</div><div class="ss">Works with cost, no bill yet</div></div>
 </div>
 <div class="tw" style="margin-bottom:18px">
-<div style="padding:12px 16px;border-bottom:1px solid var(--bd);background:var(--s2);font-family:'Rajdhani',sans-serif;font-weight:700">👷 Daily Labour Cost</div>
+<div style="padding:12px 16px;border-bottom:1px solid var(--bd);background:var(--s2);font-family:'Rajdhani',sans-serif;font-weight:700">👷 Daily Labour &amp; Attendance</div>
 <div style="padding:12px 16px">
-<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-<input type="date" class="fn" id="lab-date" style="width:auto;flex:none">
-<input type="number" class="fn" id="lab-amt" placeholder="Total labour ₹ for the day" min="0" step="any" style="flex:1;min-width:170px">
-<button type="button" class="btn bp" onclick="saveLabourDayFromMat()">Save Labour</button>
+<div style="font-size:12.5px;color:var(--t3);margin-bottom:8px"><b>Labour names</b> — type your 3 labours' names once. Charges change by work / extra time, so enter each day's charge fresh: <b>filling a charge = present that day</b>, blank = absent.</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+<input type="text" class="fn" id="lab-name-0" placeholder="Labour 1 name" maxlength="60" style="flex:1;min-width:120px;min-height:46px">
+<input type="text" class="fn" id="lab-name-1" placeholder="Labour 2 name" maxlength="60" style="flex:1;min-width:120px;min-height:46px">
+<input type="text" class="fn" id="lab-name-2" placeholder="Labour 3 name" maxlength="60" style="flex:1;min-width:120px;min-height:46px">
+<button type="button" class="btn bp" style="min-height:46px" onclick="saveLabourNamesFromMat()">Save Names</button>
 </div>
-<div style="font-size:11.5px;color:var(--t3);margin-top:6px">Enter one total per day — it splits equally among that day's works. Save 0 or blank to clear a day. Daily labour syncs to your account when logged in, and is also in Export Backup. Offline changes sync when internet returns.</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<input type="date" class="fn" id="lab-date" style="width:auto;flex:none;min-height:46px" onchange="loadLabourDayIntoMat()">
+<span id="lab-legacy-note" style="font-size:12px;color:var(--or)"></span>
+</div>
+<div id="lab-charge-rows" style="margin-top:10px;display:grid;gap:8px"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+<span id="lab-day-total" style="font-size:15px;font-weight:700;flex:1;min-width:170px"></span>
+<button type="button" class="btn bp" style="min-height:46px" onclick="saveLabourDayFromMat()">Save Labour</button>
+</div>
+<div style="font-size:11.5px;color:var(--t3);margin-top:6px">Day total (3 labours + Extra Labour) splits equally among that day's works. Clear all charges and Save to remove a day. Names, charges and attendance sync to your account when logged in, and are in Export Backup. Offline changes sync when internet returns.</div>
+<div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<b style="font-family:'Rajdhani',sans-serif">📅 Monthly Attendance</b>
+<input type="month" class="fn" id="lab-month" style="width:auto;flex:none;min-height:42px" onchange="renderLabourMonth()">
+</div>
+<div id="labour-month" style="margin-top:8px"></div>
+</div>
 <div id="labour-list" style="margin-top:8px"></div>
 </div>
 </div>
@@ -1005,7 +1063,10 @@ tbody tr:hover .ra{opacity:1}
 </div>
 <div class="fi"><label class="fl">Work Date</label><input type="date" class="fn" id="fdt" onchange="syncLabourField(true)"></div>
 <div class="fi"><label class="fl">Bill Amount (filled from bill) (₹)</label><input type="number" class="fn" id="frv" placeholder="Leave blank until bill comes" min="0" step="any"><div style="font-size:11.5px;color:var(--t3);margin-top:4px">Leave blank until the bill comes — do not guess. Billu fills this from the bill (each bill has 2–5 works).</div></div>
-<div class="fi s2"><label class="fl" id="flab-label">Labour cost for the day (total ₹)</label><input type="number" class="fn" id="flab" placeholder="Total labour paid that day, e.g. 3000" min="0" step="any" oninput="updateLabourHelp()"><div style="font-size:11.5px;color:var(--t3);margin-top:4px" id="flab-help">One total per day, split equally among that day's works.</div></div>
+<div class="fi s2"><label class="fl" id="flab-label">Labour cost for the day (total ₹)</label><input type="number" class="fn" id="flab" placeholder="Total labour paid that day, e.g. 3000" min="0" step="any" oninput="labourTotalEditedInWork()"><div style="font-size:11.5px;color:var(--t3);margin-top:4px" id="flab-help">One total per day, split equally among that day's works.</div>
+<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:600">👷 Labour attendance for this day (fill charge = present)</summary>
+<div id="flab-rows" style="margin-top:8px;display:grid;gap:8px"></div>
+<div style="font-size:11.5px;color:var(--t3);margin-top:4px">Charges vary by work / extra time — enter today's charge. Blank = absent. Filling charges sets the day total above automatically. Names are edited in Materials → Daily Labour.</div></details></div>
 <div class="sh">📦 Materials Used (warehouse stock deducts on save)</div>
 <div class="fi s2">
 <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1193,7 +1254,12 @@ let labourDays={}; // { 'YYYY-MM-DD': totalLabourRs } — phone + backup only, n
 try{ labourDays=normLabourDays(JSON.parse(localStorage.getItem('h_labour')||'{}')); }catch(e){ labourDays={}; }
 let labourMeta={}, labourDeleted={}; // per-day updatedAt / deletion stamps for cloud merge
 try{ const _lm=JSON.parse(localStorage.getItem('h_labour_meta')||'{}'); labourMeta=(_lm&&typeof _lm.meta==='object'&&_lm.meta)||{}; labourDeleted=(_lm&&typeof _lm.deleted==='object'&&_lm.deleted)||{}; }catch(e){ labourMeta={}; labourDeleted={}; }
+let labourBreakdown={}; // {date:{l1,l2,l3,extra}} charge>0 = present
+try{ labourBreakdown=normLabourBreakdown(JSON.parse(localStorage.getItem('h_labour_breakdown')||'{}')); }catch(e){ labourBreakdown={}; }
+let labourNames=['','',''], labourNamesUpdatedAt='';
+try{ const _ln=JSON.parse(localStorage.getItem('h_labour_names')||'null'); if(_ln){ labourNames=normLabourNames(_ln.names); labourNamesUpdatedAt=String(_ln.updatedAt||''); } }catch(e){}
 let _labourPrev=JSON.parse(JSON.stringify(labourDays));
+let _labourBdPrev=JSON.parse(JSON.stringify(labourBreakdown));
 function saveLabourMeta(){ try{ localStorage.setItem('h_labour_meta',JSON.stringify({meta:labourMeta,deleted:labourDeleted})); }catch(e){} }
 let cp='home',curDP=null,eWId=null,eWhId=null,selWh=null,txnT='in',mmo='all';
 let vw={fw:'table',sw:'table'},srt={fw:{f:'date',d:-1},sw:{f:'date',d:-1}};
@@ -1292,9 +1358,18 @@ function validateBackup(data){
     if(typeof data.labourDays!=='object'||Array.isArray(data.labourDays)) throw new Error('Backup daily labour data is invalid.');
     parsedLabour=normLabourDays(data.labourDays);
   }
+  let parsedBreakdown=null, parsedNames=null; // null = old backup; keep current
+  if(data.labourBreakdown!=null){
+    if(typeof data.labourBreakdown!=='object'||Array.isArray(data.labourBreakdown)) throw new Error('Backup labour attendance data is invalid.');
+    parsedBreakdown=normLabourBreakdown(data.labourBreakdown);
+  }
+  if(data.labourNames!=null){
+    if(!Array.isArray(data.labourNames)) throw new Error('Backup labour names are invalid.');
+    parsedNames=normLabourNames(data.labourNames);
+  }
   const stampObj=v=>(v&&typeof v==='object'&&!Array.isArray(v))?v:null;
   return {
-    works:data.works, warehouse:warehouse, stocklog:stocklog, bills:parsedBills, labourDays:parsedLabour,
+    works:data.works, warehouse:warehouse, stocklog:stocklog, bills:parsedBills, labourDays:parsedLabour, labourBreakdown:parsedBreakdown, labourNames:parsedNames,
     billsDeleted:stampObj(data.billsDeleted), labourMeta:stampObj(data.labourMeta), labourDeleted:stampObj(data.labourDeleted),
     linemen:Array.isArray(data.linemen)?data.linemen.filter(x=>typeof x==='string'):null,
     categories:Array.isArray(data.categories)?data.categories.filter(x=>typeof x==='string'):null,
@@ -2631,19 +2706,152 @@ function fmtRs(n){
 function applyBackupLabour(currentDays,parsedDays){
   return parsedDays===null?currentDays:parsedDays;
 }
+// Attendance-by-charge: 3 named labours (l1..l3) + Extra Labour (extra).
+// No fixed rate — charge is entered fresh each day and varies by work /
+// extra time. Charge > 0 = present; blank/0 = absent.
+const LABOUR_SLOTS=['l1','l2','l3','extra'];
+function normLabourNames(v){
+  const a=Array.isArray(v)?v:[];
+  return [0,1,2].map(i=>String(a[i]==null?'':a[i]).trim().slice(0,60));
+}
+function normLabourCharge(v){ const n=Number(v); return (isFinite(n)&&n>0)?round2(n):0; }
+function normLabourBreakdown(obj){
+  const out={};
+  if(!obj||typeof obj!=='object'||Array.isArray(obj)) return out;
+  for(const k of Object.keys(obj)){
+    if(!isLabourDate(k)||!obj[k]||typeof obj[k]!=='object') continue;
+    const day={};
+    for(const slot of LABOUR_SLOTS){ const c=normLabourCharge(obj[k][slot]); if(c>0)day[slot]=c; }
+    if(Object.keys(day).length)out[k]=day;
+  }
+  return out;
+}
+function labourBreakdownTotal(day){ return round2(LABOUR_SLOTS.reduce((s,slot)=>s+normLabourCharge(day?day[slot]:0),0)); }
+function labourPresentCount(day){ return LABOUR_SLOTS.slice(0,3).filter(slot=>normLabourCharge(day?day[slot]:0)>0).length; }
+function labourDisplayName(names,slot){
+  if(slot==='extra')return 'Extra Labour';
+  const i=LABOUR_SLOTS.indexOf(slot), n=normLabourNames(names)[i];
+  return n||('Labour '+(i+1));
+}
+function lastLabourCharge(breakdown,slot,beforeDate){
+  const dates=Object.keys(breakdown||{}).filter(d=>!beforeDate||d<beforeDate).sort().reverse();
+  for(const d of dates){ const c=normLabourCharge(breakdown[d][slot]); if(c>0)return c; }
+  return 0;
+}
+// Monthly attendance: days present + total charges per named labour,
+// Extra Labour total, breakdown month total, legacy (total-only) days.
+function labourMonthSummary(breakdown,days,month){
+  const out={slots:{},monthTotal:0,legacyDays:0,legacyTotal:0,grandTotal:0};
+  for(const slot of LABOUR_SLOTS)out.slots[slot]={days:0,total:0};
+  for(const date of Object.keys(breakdown||{})){
+    if(date.slice(0,7)!==month)continue;
+    for(const slot of LABOUR_SLOTS){
+      const c=normLabourCharge(breakdown[date][slot]);
+      if(c>0){ out.slots[slot].days++; out.slots[slot].total=round2(out.slots[slot].total+c); out.monthTotal=round2(out.monthTotal+c); }
+    }
+  }
+  for(const date of Object.keys(days||{})){
+    if(date.slice(0,7)!==month)continue;
+    out.grandTotal=round2(out.grandTotal+labourTotalForDate(days,date));
+    if(!(breakdown||{})[date]){ out.legacyDays++; out.legacyTotal=round2(out.legacyTotal+labourTotalForDate(days,date)); }
+  }
+  return out;
+}
 // LABOUR-HELPERS-END
 
 function saveLabourDays(skipCloud){
   // Stamp changed/cleared days so cloud merge knows which copy is newer.
   const now=new Date().toISOString();
-  for(const day of Object.keys(labourDays)){ if(_labourPrev[day]!==labourDays[day]){ labourMeta[day]=now; delete labourDeleted[day]; } }
-  for(const day of Object.keys(_labourPrev)){ if(!(day in labourDays)){ delete labourMeta[day]; labourDeleted[day]=now; } }
+  const allDays=new Set([...Object.keys(labourDays),...Object.keys(_labourPrev),...Object.keys(labourBreakdown),...Object.keys(_labourBdPrev)]);
+  for(const day of allDays){
+    const changed=_labourPrev[day]!==labourDays[day]||JSON.stringify(_labourBdPrev[day]||null)!==JSON.stringify(labourBreakdown[day]||null);
+    if(!changed)continue;
+    if(day in labourDays){ labourMeta[day]=now; delete labourDeleted[day]; }
+    else { delete labourMeta[day]; labourDeleted[day]=now; }
+  }
   _labourPrev=JSON.parse(JSON.stringify(labourDays));
+  _labourBdPrev=JSON.parse(JSON.stringify(labourBreakdown));
+  saveLabourBreakdown();
   saveLabourMeta();
   try{ localStorage.setItem('h_labour',JSON.stringify(labourDays)); }
   catch(e){ toast('⚠️ Daily labour could not be saved on this phone (storage full?). Export Backup now.','var(--re)'); return false; }
   if(!skipCloud&&window.cloudPushLabour)cloudPushLabour();
   return true;
+}
+function saveLabourBreakdown(){ try{ localStorage.setItem('h_labour_breakdown',JSON.stringify(labourBreakdown)); }catch(e){} }
+function saveLabourNames(){ try{ localStorage.setItem('h_labour_names',JSON.stringify({names:labourNames,updatedAt:labourNamesUpdatedAt})); }catch(e){} }
+function labourChargeRowsHtml(prefix,date,bd){
+  return LABOUR_SLOTS.map(slot=>{
+    const c=normLabourCharge(bd?bd[slot]:0), last=lastLabourCharge(labourBreakdown,slot,date);
+    return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+      +'<span style="flex:1;min-width:130px;font-size:14px"><b>'+escH(labourDisplayName(labourNames,slot))+'</b> '
+      +'<span id="'+prefix+'-badge-'+slot+'" style="font-size:12px;font-weight:700;color:'+(c>0?'var(--gr)':'var(--t3)')+'">'+(c>0?'✓ Present':'— Absent')+'</span></span>'
+      +'<input type="number" class="fn" id="'+prefix+'-'+slot+'" placeholder="'+(last>0?('Last: ₹'+last):'Charge ₹')+'" min="0" step="any" inputmode="decimal" value="'+(c>0?c:'')+'" style="width:150px;flex:none;min-height:46px;font-size:16px" oninput="labourChargeInput(\''+prefix+'\',\''+slot+'\')"></div>';
+  }).join('');
+}
+function readLabourCharges(prefix){
+  const out={}; let any=false, invalid=false;
+  for(const slot of LABOUR_SLOTS){
+    const el=document.getElementById(prefix+'-'+slot); if(!el)continue;
+    const raw=el.value; if(raw===''||raw==null)continue;
+    const v=Number(raw);
+    if(!isFinite(v)||v<0){ invalid=true; continue; }
+    if(v>0){ out[slot]=round2(v); any=true; }
+  }
+  return {breakdown:any?out:null,total:labourBreakdownTotal(out),invalid:invalid};
+}
+function labourChargeInput(prefix,slot){
+  const el=document.getElementById(prefix+'-'+slot), badge=document.getElementById(prefix+'-badge-'+slot);
+  const present=el&&Number(el.value)>0;
+  if(badge){ badge.textContent=present?'✓ Present':'— Absent'; badge.style.color=present?'var(--gr)':'var(--t3)'; }
+  if(prefix==='lab-chg')updateLabDayTotalPreview();
+  if(prefix==='flab-chg'){
+    const r=readLabourCharges('flab-chg'), totalEl=document.getElementById('flab');
+    if(totalEl)totalEl.value=r.total>0?r.total:'';
+    updateLabourHelp();
+  }
+}
+function updateLabDayTotalPreview(){
+  const el=document.getElementById('lab-day-total'); if(!el)return;
+  const date=(document.getElementById('lab-date')||{}).value||'';
+  const r=readLabourCharges('lab-chg');
+  const count=isLabourDate(date)?worksOnDate(works,date).length:0;
+  el.textContent='Day total: '+fmtRs(r.total)+(r.total>0&&count>0?(' · '+fmtRs(round2(r.total/count))+' per work ('+count+')'):'');
+}
+function loadLabourDayIntoMat(){
+  const date=(document.getElementById('lab-date')||{}).value||'';
+  const rows=document.getElementById('lab-charge-rows');
+  if(rows)rows.innerHTML=labourChargeRowsHtml('lab-chg',date,labourBreakdown[date]);
+  const note=document.getElementById('lab-legacy-note');
+  if(note)note.textContent=(isLabourDate(date)&&labourDays[date]&&!labourBreakdown[date])
+    ?('Old total '+fmtRs(labourDays[date])+' saved without attendance — fill charges and Save to replace it, or leave as is.'):'';
+  updateLabDayTotalPreview();
+}
+function renderLabourNamesEditor(){
+  for(let i=0;i<3;i++){ const el=document.getElementById('lab-name-'+i); if(el&&document.activeElement!==el)el.value=labourNames[i]||''; }
+}
+function saveLabourNamesFromMat(){
+  labourNames=normLabourNames([0,1,2].map(i=>(document.getElementById('lab-name-'+i)||{}).value||''));
+  labourNamesUpdatedAt=new Date().toISOString();
+  saveLabourNames(); renderLabourNamesEditor(); loadLabourDayIntoMat(); renderLabourDays(); renderLabourMonth();
+  if(window.cloudPushLabour)cloudPushLabour();
+  toast('👷 Labour names saved: '+LABOUR_SLOTS.slice(0,3).map(slot=>labourDisplayName(labourNames,slot)).join(', ')+'.','var(--gr)');
+}
+function renderLabourMonth(){
+  const el=document.getElementById('labour-month'); if(!el)return;
+  const monthEl=document.getElementById('lab-month');
+  if(monthEl&&!monthEl.value)monthEl.value=todayStr().slice(0,7);
+  const month=monthEl?monthEl.value:todayStr().slice(0,7);
+  const sum=labourMonthSummary(labourBreakdown,labourDays,month);
+  el.innerHTML=LABOUR_SLOTS.map(slot=>{
+    const x=sum.slots[slot];
+    return '<div style="display:flex;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--bd);font-size:13.5px">'
+      +'<span style="flex:1;min-width:140px"><b>'+escH(labourDisplayName(labourNames,slot))+'</b></span>'
+      +(slot==='extra'?'<span style="color:var(--t3)">'+x.days+' day'+(x.days===1?'':'s')+' used</span>':'<span>'+x.days+' day'+(x.days===1?'':'s')+' present</span>')
+      +'<b>'+fmtRs(x.total)+'</b></div>';
+  }).join('')
+  +(sum.legacyDays?'<div style="font-size:12px;color:var(--or);margin-top:6px">'+sum.legacyDays+' old day'+(sum.legacyDays===1?'':'s')+' with total only ('+fmtRs(sum.legacyTotal)+') — no attendance recorded for those.</div>':'')
+  +'<div style="font-size:13.5px;margin-top:6px"><b>Month labour total: '+fmtRs(sum.grandTotal)+'</b></div>';
 }
 function syncLabourField(loadStored){
   const dateEl=document.getElementById('fdt'), labEl=document.getElementById('flab'), labLabel=document.getElementById('flab-label');
@@ -2651,6 +2859,18 @@ function syncLabourField(loadStored){
   const date=dateEl.value||'';
   if(labLabel)labLabel.textContent=date?('Labour cost for '+date+' (total for day ₹)'):'Labour cost for the day (total ₹)';
   if(loadStored)labEl.value=(date&&labourDays[date])?labourDays[date]:'';
+  const rows=document.getElementById('flab-rows');
+  if(rows&&(loadStored||!rows.innerHTML))rows.innerHTML=labourChargeRowsHtml('flab-chg',date,labourBreakdown[date]);
+  updateLabourHelp();
+}
+function labourTotalEditedInWork(){
+  const date=(document.getElementById('fdt')||{}).value||'';
+  const total=Number((document.getElementById('flab')||{}).value)||0;
+  const r=readLabourCharges('flab-chg');
+  if(r.breakdown&&round2(total)!==r.total){
+    const rows=document.getElementById('flab-rows');
+    if(rows)rows.innerHTML=labourChargeRowsHtml('flab-chg',date,null);
+  }
   updateLabourHelp();
 }
 function updateLabourHelp(){
@@ -2666,6 +2886,7 @@ function updateLabourHelp(){
     :('One total per day, split equally among that day\'s works ('+count+' including this one). Leave blank if no labour cost that day.');
 }
 function renderLabourDays(){
+  renderLabourNamesEditor();
   const el=document.getElementById('labour-list'); if(!el) return;
   const dates=Object.keys(labourDays).sort().reverse();
   if(!dates.length){ el.innerHTML='<div style="font-size:12.5px;color:var(--t3)">No daily labour entered yet.</div>'; return; }
@@ -2673,27 +2894,33 @@ function renderLabourDays(){
     const total=labourTotalForDate(labourDays,date);
     const count=worksOnDate(works,date).length;
     const share=count>0?round2(total/count):0;
+    const bd=labourBreakdown[date];
+    const present=bd?LABOUR_SLOTS.filter(slot=>normLabourCharge(bd[slot])>0).map(slot=>escH(labourDisplayName(labourNames,slot))+' '+fmtRs(bd[slot])).join(' · '):'';
     return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--bd);flex-wrap:wrap">'
       +'<span style="flex:1;min-width:150px;font-size:13.5px"><b>'+escH(date)+'</b> · '+fmtRs(total)
-      +'<br><span style="color:var(--t3);font-size:12px">'+(count>0?(count+' work'+(count===1?'':'s')+' · '+fmtRs(share)+' per work'):'No works that day yet — not split')+'</span></span>'
+      +'<br><span style="color:var(--t3);font-size:12px">'+(present?('✓ '+present+'<br>'):'Old total — no attendance<br>')
+      +(count>0?(count+' work'+(count===1?'':'s')+' · '+fmtRs(share)+' per work'):'No works that day yet — not split')+'</span></span>'
       +'<button type="button" class="btn bg" style="font-size:12px;padding:5px 9px" onclick="editLabourDay(\''+escH(date)+'\')">✏️ Edit</button></div>';
   }).join('')+(dates.length>31?'<div style="font-size:12px;color:var(--t3);margin-top:6px">Showing latest 31 days of '+dates.length+'.</div>':'');
 }
 function editLabourDay(date){
   if(!isLabourDate(date)) return;
-  const d=document.getElementById('lab-date'), a=document.getElementById('lab-amt');
-  if(d)d.value=date; if(a){a.value=labourDays[date]||''; a.focus();}
+  const d=document.getElementById('lab-date');
+  if(d)d.value=date;
+  loadLabourDayIntoMat();
+  const first=document.getElementById('lab-chg-l1'); if(first)first.focus();
 }
 function saveLabourDayFromMat(){
   const date=(document.getElementById('lab-date')||{}).value||'';
-  const raw=(document.getElementById('lab-amt')||{}).value;
-  const amt=raw===''||raw==null?0:Number(raw);
-  if(!isLabourDate(date)){ toast('⚠️ Pick a date for the labour total.','var(--or)'); return; }
-  if(!isFinite(amt)||amt<0){ toast('⚠️ Labour amount must be 0 or more.','var(--re)'); return; }
-  if(amt>0)labourDays[date]=round2(amt); else delete labourDays[date];
-  saveLabourDays(); renderLabourDays(); rMat();
+  if(!isLabourDate(date)){ toast('⚠️ Pick a date for the labour charges.','var(--or)'); return; }
+  const r=readLabourCharges('lab-chg');
+  if(r.invalid){ toast('⚠️ Charges must be 0 or more.','var(--re)'); return; }
+  if(r.breakdown){ labourBreakdown[date]=r.breakdown; labourDays[date]=r.total; }
+  else { delete labourBreakdown[date]; delete labourDays[date]; }
+  saveLabourDays(); loadLabourDayIntoMat(); renderLabourDays(); renderLabourMonth(); rMat();
   const count=worksOnDate(works,date).length;
-  toast(amt>0?('👷 Labour '+fmtRs(amt)+' saved for '+date+(count>0?(' — '+fmtRs(round2(amt/count))+' per work ('+count+').'):' — no works that day yet.')):('Labour cleared for '+date+'.'),'var(--gr)');
+  const present=r.breakdown?labourPresentCount(r.breakdown):0;
+  toast(r.total>0?('👷 Labour '+fmtRs(r.total)+' saved for '+date+' — '+present+' present'+(r.breakdown&&r.breakdown.extra?' + Extra Labour':'')+(count>0?(' · '+fmtRs(round2(r.total/count))+' per work ('+count+').'):' · no works that day yet.')):('Labour cleared for '+date+'.'),'var(--gr)');
 }
 
 let tml=[]; // temp material lines in the work editor
@@ -2801,7 +3028,7 @@ function performStockUndo(snap,workId,addedLogIds){
   log=log.filter(l=>!drop.has(String(l.id)));
   if(window.fbDel)for(const id of drop)fbDel('stocklog',id);
   persistStockChanges(changed,[]);
-  if(snap.labourBefore){ labourDays=JSON.parse(JSON.stringify(snap.labourBefore)); saveLabourDays(); }
+  if(snap.labourBefore){ labourDays=JSON.parse(JSON.stringify(snap.labourBefore)); if(snap.labourBdBefore)labourBreakdown=JSON.parse(JSON.stringify(snap.labourBdBefore)); saveLabourDays(); }
   if(cp==='fw'||cp==='sw')rW(cp);
   if(cp==='home')rHome();
   if(cp==='mat')rMat();
@@ -2880,6 +3107,7 @@ function saveW(){
   const labAmt=labRaw===''||labRaw==null?0:Number(labRaw);
   if(!isFinite(labAmt)||labAmt<0){ toast('⚠️ Labour cost must be 0 or more.','var(--re)'); return; }
   if(labAmt>0&&!isLabourDate(workDate)){ toast('⚠️ Set a Work Date to save the daily labour cost — it splits among that day\'s works.','var(--or)'); return; }
+  if(readLabourCharges('flab-chg').invalid){ toast('⚠️ Labour charges must be 0 or more.','var(--re)'); return; }
   const billAmt=Number(document.getElementById('frv').value)||0;
   if(billAmt<0){ toast('⚠️ Bill Amount cannot be negative. Leave it blank until the bill comes.','var(--re)'); return; }
   const existingWork=eWId?works.find(w=>w.id===eWId):null;
@@ -2898,12 +3126,16 @@ function saveW(){
     const wasEdit=!!eWId;
     const snap=stockUndoSnapshot(existingWork,deltas);
     snap.labourBefore=JSON.parse(JSON.stringify(labourDays));
+    snap.labourBdBefore=JSON.parse(JSON.stringify(labourBreakdown));
     const d={id:eWId||nid(),type:document.getElementById('fty').value,name,area,lineman,house,colony,geo:geoVal,govtag,status:document.getElementById('fst').value,date:workDate,revenue:round2(billAmt),photos:tph,materials:newLines};
     if(eWId){const i=works.findIndex(w=>w.id===eWId);if(i!==-1)works[i]=d;}else works.unshift(d);
     if(window.saveLocalSafe) window.saveLocalSafe('h_w', works);
     if(window.fbSet) fbSet('works',d.id,d);
     if(isLabourDate(workDate)){
-      if(labAmt>0)labourDays[workDate]=round2(labAmt); else delete labourDays[workDate];
+      const att=readLabourCharges('flab-chg');
+      if(att.breakdown){ labourBreakdown[workDate]=att.breakdown; labourDays[workDate]=att.total; }
+      else if(labAmt>0){ delete labourBreakdown[workDate]; labourDays[workDate]=round2(labAmt); }
+      else { delete labourBreakdown[workDate]; delete labourDays[workDate]; }
       saveLabourDays();
     }
     let applied={entries:[],low:[],missing:[]};
@@ -3191,6 +3423,7 @@ function rMat(){
   document.getElementById('mp').textContent=(mmo==='all'?'All time':new Date(mmo+'-01').toLocaleString('default',{month:'long',year:'numeric'}))+' · filled from bills';
   const labDateEl=document.getElementById('lab-date');
   if(labDateEl&&!labDateEl.value)labDateEl.value=todayStr();
+  renderLabourNamesEditor(); loadLabourDayIntoMat(); renderLabourMonth();
   renderLabourDays();
   document.getElementById('mph').textContent=mmo==='all'?'All Works':new Date(mmo+'-01').toLocaleString('default',{month:'long',year:'numeric'});
   const allM=fw.flatMap(w=>(w.materials||[]).map(m=>({...m,wn:w.name,wt:w.type})));
@@ -3480,7 +3713,7 @@ function generateDailyReport(){
 // ═══ PHASE 1: BACKUP EXPORT / IMPORT ═══
 function exportBackup(){
   const data={app:'HMWSSB Work Tracker',version:5,exportedAt:new Date().toISOString(),
-    works:works,warehouse:wh,stocklog:log,bills:bills,billsDeleted:billsDeleted,labourDays:labourDays,labourMeta:labourMeta,labourDeleted:labourDeleted,linemen:defaultLinemen,categories:defaultCats};
+    works:works,warehouse:wh,stocklog:log,bills:bills,billsDeleted:billsDeleted,labourDays:labourDays,labourMeta:labourMeta,labourDeleted:labourDeleted,labourBreakdown:labourBreakdown,labourNames:labourNames,linemen:defaultLinemen,categories:defaultCats};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
@@ -3513,7 +3746,8 @@ async function importBackupFile(e){
     :'\nStock log entries: '+parsed.counts.stocklog+' (replaces stock log on this phone)';
   const labourLine=(parsed.labourDays===null)
     ?'\nDaily labour: not in this backup — labour on this phone will be kept ('+Object.keys(labourDays).length+' days)'
-    :'\nDaily labour: '+parsed.counts.labourDays+' days (replaces labour on this phone; labour will sync to your account after import)';
+    :'\nDaily labour: '+parsed.counts.labourDays+' days (replaces labour on this phone; labour will sync to your account after import)'
+      +(parsed.labourNames?'\nLabour names/attendance: in this backup (replaces names/attendance on this phone)':'\nLabour names/attendance: not in this backup — names/attendance on this phone will be kept');
   const msg='Replace current data with this backup?\n\nWorks: '+parsed.counts.works+' (including '+parsed.counts.materialLines+' material lines on works)'+whLine+logLine+billsLine+labourLine
     +'\n\nWorks/warehouse records not in the backup will be removed, including from the cloud. Export a backup first if unsure.';
   if(!confirm(msg)) return;
@@ -3529,10 +3763,15 @@ async function importBackupFile(e){
     saveBills();
   }
   labourDays=applyBackupLabour(labourDays,parsed.labourDays);
-  if(parsed.labourDays!==null){
+  if(parsed.labourBreakdown!==null)labourBreakdown=parsed.labourBreakdown;
+  else if(parsed.labourDays!==null){ // old backup replaces totals: keep attendance only where it still matches the total
+    for(const d of Object.keys(labourBreakdown)) if(labourBreakdownTotal(labourBreakdown[d])!==labourTotalForDate(labourDays,d)) delete labourBreakdown[d];
+  }
+  if(parsed.labourNames!==null){ labourNames=parsed.labourNames; labourNamesUpdatedAt=new Date().toISOString(); saveLabourNames(); }
+  if(parsed.labourDays!==null||parsed.labourBreakdown!==null){
     if(parsed.labourMeta)labourMeta=parsed.labourMeta;
     if(parsed.labourDeleted)labourDeleted=parsed.labourDeleted;
-    _labourPrev={}; // force fresh stamps so imported labour wins cloud merge
+    _labourPrev={}; _labourBdPrev={}; // force fresh stamps so imported labour wins cloud merge
     saveLabourDays();
   }
   if(parsed.linemen){ defaultLinemen=parsed.linemen; localStorage.setItem('h_linemen',JSON.stringify(defaultLinemen)); }
